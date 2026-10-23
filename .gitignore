@@ -1,0 +1,5 @@
+node_modules/
+public/vendor/
+samples/*.ifc
+!samples/Marina_South_Tower_A.ifc
+scripts/dev/_worker_node.mjs

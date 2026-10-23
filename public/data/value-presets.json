@@ -1,0 +1,49 @@
+{
+  "format": "ifc-sentinel-presets",
+  "version": 1,
+  "active": "sg-mixed-development-tier1",
+  "presets": {
+    "sg-mixed-development-tier1": {
+      "label": "SG mixed development — Tier 1 (commercial / residential)",
+      "plotZone": "Commercial / Mixed",
+      "plotArea": 4820,
+      "plotRatio": 4.2,
+      "buildingHeightLimit": 120,
+      "setbacks": { "front": 7.5, "rear": 3.0, "side": 3.0 },
+      "siteCoverageMax": 0.5,
+      "landscapeReplacementMin": 1.0,
+      "greenVergeMinWidth": 2.0,
+      "corridorMinWidth": 1.2,
+      "exitDoorMinClearWidth": 0.85,
+      "accessibleDoorMinClearWidth": 0.85,
+      "maxDeadEndCorridor": 15,
+      "minCeilingHeight": { "habitable": 2.4, "commercial": 2.4, "carpark": 2.2 },
+      "parking": { "carPerGfaCommercial": 200, "carPerUnitResidential": 1, "accessibleLotRatio": 0.02 },
+      "refuse": { "binCapacityMinLitresPerUnit": 25 },
+      "driveway": { "minWidth": 6.0, "maxGradient": 0.125, "minTurningRadius": 9.0 },
+      "drainage": { "minPlatformLevel": 104.0, "minCrestLevel": 104.3 },
+      "geo": { "crs": "SVY21", "epsg": 3414, "heightDatum": "SHD", "eastingRange": [2000, 60000], "northingRange": [20000, 52000] }
+    },
+    "sg-residential-condominium": {
+      "label": "SG residential — condominium",
+      "plotZone": "Residential",
+      "plotArea": 12000,
+      "plotRatio": 2.8,
+      "buildingHeightLimit": 80,
+      "setbacks": { "front": 7.5, "rear": 4.5, "side": 4.5 },
+      "siteCoverageMax": 0.4,
+      "landscapeReplacementMin": 1.0,
+      "greenVergeMinWidth": 2.0,
+      "corridorMinWidth": 1.2,
+      "exitDoorMinClearWidth": 0.85,
+      "accessibleDoorMinClearWidth": 0.85,
+      "maxDeadEndCorridor": 15,
+      "minCeilingHeight": { "habitable": 2.4, "commercial": 2.4, "carpark": 2.2 },
+      "parking": { "carPerGfaCommercial": 200, "carPerUnitResidential": 1, "accessibleLotRatio": 0.02 },
+      "refuse": { "binCapacityMinLitresPerUnit": 25 },
+      "driveway": { "minWidth": 6.0, "maxGradient": 0.125, "minTurningRadius": 9.0 },
+      "drainage": { "minPlatformLevel": 104.0, "minCrestLevel": 104.3 },
+      "geo": { "crs": "SVY21", "epsg": 3414, "heightDatum": "SHD", "eastingRange": [2000, 60000], "northingRange": [20000, 52000] }
+    }
+  }
+}

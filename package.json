@@ -1,0 +1,19 @@
+{
+  "name": "ifc-sentinel",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "IFC Sentinel — client-side IFC takeoff + Singapore compliance checker, served over Tailscale",
+  "scripts": {
+    "start": "node server.js",
+    "vendor": "node scripts/vendor.js",
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "@fontsource/inter": "^5.0.18",
+    "@fontsource/jetbrains-mono": "^5.0.20",
+    "material-symbols": "^0.27.0",
+    "three": "0.158.0",
+    "web-ifc": "0.0.77"
+  }
+}

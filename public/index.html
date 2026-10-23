@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#10141a">
+  <title>IFC Sentinel</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/css/fonts.css">
+  <link rel="stylesheet" href="/css/app.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "/vendor/three/three.module.min.js",
+      "three/addons/": "/vendor/three/addons/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="app" class="app">
+    <header class="hdr" id="hdr">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 30 28H2Z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M16 11 23 24H9Z" fill="var(--primary-container)"/></svg>
+        <div class="brand-name">IFC<br>Sentinel</div>
+        <span class="brand-ver" id="app-ver">v1.0</span>
+      </div>
+      <div class="hdr-actions">
+        <div class="split-btn" id="add-ifc">
+          <button class="btn btn-primary" data-act="add-ifc"><span class="ms">add</span><span class="lbl">Add IFC file</span></button>
+          <button class="btn btn-primary btn-caret" data-act="add-menu" aria-label="More file actions"><span class="ms">arrow_drop_down</span></button>
+        </div>
+        <button class="model-picker" id="model-picker" data-act="model-menu"><span class="ms">deployed_code</span><span class="mp-name" id="mp-name">No model loaded</span><span class="ms">arrow_drop_down</span></button>
+      </div>
+      <nav class="tabs-main" id="tabs-main" role="tablist">
+        <button role="tab" data-tab="takeoff" class="active">Takeoff &amp; Viewer</button>
+        <button role="tab" data-tab="compliance">Compliance Engine</button>
+        <button role="tab" data-tab="issues">Issues &amp; BCF</button>
+        <button role="tab" data-tab="report">Readiness Report</button>
+      </nav>
+      <div class="hdr-right">
+        <div class="mem" id="mem" title="Browser memory budget">
+          <div class="mem-txt"><span class="lab">Memory</span><span id="mem-val">0 / 2048 MB</span></div>
+          <div class="mem-bar"><div class="mem-fill" id="mem-fill"></div></div>
+        </div>
+        <div class="host-chip" id="host-chip" title="VPS project store"><span class="dot"></span><span id="host-ip">100.120.4.71</span><span class="sep">·</span><span class="host-name">Hermes VPS</span></div>
+        <button class="icon-btn" data-act="settings" title="Settings"><span class="ms">settings</span></button>
+        <button class="avatar" data-act="author" title="Author" id="avatar"><span class="ms">person</span></button>
+      </div>
+      <input type="file" id="file-input" accept=".ifc,.IFC" multiple hidden>
+      <input type="file" id="project-input" accept=".json,.ifcsentinel" hidden>
+      <input type="file" id="bcf-input" accept=".bcfzip,.bcf,.zip" hidden>
+    </header>
+
+    <aside class="rail" id="rail">
+      <button data-rail="tree" title="Hierarchy Tree"><span class="ms">account_tree</span></button>
+      <button data-rail="rules" title="Validation Rules"><span class="ms">rule</span></button>
+      <button data-rail="clash" title="Clash Diagnostics (P2)"><span class="ms">emergency</span></button>
+      <button data-rail="spatial" title="Spatial Query"><span class="ms">filter_alt</span></button>
+      <button data-rail="ids" title="IDS Specifications (P2)"><span class="ms">verified</span></button>
+      <button data-rail="reports" title="Auditing Reports"><span class="ms">lab_profile</span></button>
+      <div class="rail-gap"></div>
+      <button data-rail="terminal" title="Console Terminal"><span class="ms">terminal</span></button>
+      <button data-rail="help" title="Help"><span class="ms">help</span></button>
+    </aside>
+
+    <main class="main" id="main">
+      <!-- TAKEOFF & VIEWER -->
+      <section class="view view-takeoff active" data-view="takeoff">
+        <div class="hud" id="hud-takeoff"></div>
+        <div class="takeoff">
+          <div class="lpanel" id="lpanel">
+            <div class="ltabs" role="tablist">
+              <button data-ltab="queries" class="active"><span class="ms">tune</span>Queries</button>
+              <button data-ltab="compliance"><span class="ms">verified_user</span>Compliance</button>
+              <button data-ltab="issues"><span class="ms">warning</span>Issues <span class="badge-count" id="ltab-issue-count" hidden>0</span></button>
+            </div>
+            <div class="lpanel-body" id="lpanel-body"></div>
+            <div class="takeoff-dock" id="takeoff-dock"></div>
+            <div class="panel-resize" id="panel-resize" title="Drag to resize"></div>
+          </div>
+          <div class="viewport" id="viewport">
+            <canvas id="canvas"></canvas>
+            <div class="dropzone" id="dropzone">
+              <div class="dz-inner">
+                <span class="ms dz-ico">deployed_code_history</span>
+                <div class="dz-title">Drop IFC files here</div>
+                <div class="dz-sub">Parsed in your browser with web-ifc (WASM). Nothing is uploaded.</div>
+                <div class="dz-actions">
+                  <button class="btn btn-primary" data-act="add-ifc"><span class="ms">upload_file</span>Choose .ifc files</button>
+                  <button class="btn btn-ghost" data-act="load-demo"><span class="ms">apartment</span>Load demo model</button>
+                </div>
+              </div>
+            </div>
+            <div class="legend" id="legend" hidden></div>
+            <div class="vp-top" id="vp-top"></div>
+            <div class="vtools" id="vtools">
+              <button data-vt="collapse" title="Collapse panel"><span class="ms">left_panel_close</span></button>
+              <button data-vt="fit" title="Fit to view"><span class="ms">fit_screen</span></button>
+              <button data-vt="spaces" title="Show IfcSpaces"><span class="ms">grid_on</span></button>
+              <button data-vt="context" title="View context: normal / ghost / hidden"><span class="ms">select_all</span></button>
+              <button data-vt="cut" title="Section cut — click a face to place"><span class="ms">content_cut</span></button>
+              <button data-vt="plan" title="Plan view per level"><span class="ms">grid_view</span></button>
+              <button data-vt="outlines" title="Draw survey outlines"><span class="ms">square_foot</span></button>
+              <button data-vt="showall" title="Show all"><span class="ms">visibility</span></button>
+              <button data-vt="colour" title="Colour by"><span class="ms">palette</span></button>
+            </div>
+            <div class="vp-foot" id="vp-foot"></div>
+            <div class="loading" id="loading" hidden>
+              <div class="loading-card">
+                <div class="loading-title" id="loading-title">Parsing…</div>
+                <div class="bar"><div class="bar-fill" id="loading-fill"></div></div>
+                <div class="loading-sub" id="loading-sub"></div>
+              </div>
+            </div>
+          </div>
+          <div class="inspector" id="inspector"></div>
+        </div>
+        <div class="edits-bar" id="edits-bar" hidden></div>
+      </section>
+
+      <!-- COMPLIANCE ENGINE -->
+      <section class="view view-compliance" data-view="compliance">
+        <div class="hud" id="hud-compliance"></div>
+        <div class="tri" id="compliance-root"></div>
+      </section>
+
+      <!-- ISSUES & BCF -->
+      <section class="view view-issues" data-view="issues">
+        <div class="issues-root" id="issues-root"></div>
+      </section>
+
+      <!-- READINESS REPORT -->
+      <section class="view view-report" data-view="report">
+        <div class="report-root" id="report-root"></div>
+      </section>
+    </main>
+
+    <div class="drawer" id="terminal" hidden>
+      <div class="drawer-head"><span class="ms">terminal</span>Console <span class="dim" id="term-count"></span><span class="grow"></span><button class="icon-btn sm" data-act="term-clear" title="Clear"><span class="ms">delete_sweep</span></button><button class="icon-btn sm" data-act="term-close" title="Close"><span class="ms">close</span></button></div>
+      <pre class="drawer-body" id="term-body"></pre>
+    </div>
+    <div class="sheet" id="sheet" hidden></div>
+    <div class="menu" id="menu" hidden></div>
+    <div class="toasts" id="toasts"></div>
+  </div>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,3 @@
+{ "name": "IFC Sentinel", "short_name": "Sentinel", "start_url": "/", "display": "standalone",
+  "background_color": "#10141a", "theme_color": "#10141a",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }] }
