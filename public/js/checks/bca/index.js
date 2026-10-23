@@ -44,7 +44,8 @@ export function setback(rule, ctx) {
         const b = m.bounds.get(el.id);
         if (!b) continue;
         const gap = side === 'north' ? b.min[2] - bb.min[2] : side === 'south' ? bb.max[2] - b.max[2] : side === 'east' ? bb.max[0] - b.max[0] : b.min[0] - bb.min[0];
-        if (gap < 0.3) near.push(ref(m, el));
+        const depth = side === 'north' || side === 'south' ? b.max[2] - b.min[2] : b.max[0] - b.min[0];
+        if (gap < 0.3 && depth < 2.0) near.push(ref(m, el)); // the facade, not whole floor plates
       }
       const label = `${role[0].toUpperCase() + role.slice(1)} (${side}) setback ${f2(d)} m`;
       if (d + 1e-6 < need) {

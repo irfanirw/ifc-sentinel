@@ -23,9 +23,13 @@ function baseMaterial([r, g, b, a]) {
   return m;
 }
 const colourCache = new Map();
-function colourMaterial(hex) {
-  let m = colourCache.get(hex);
-  if (!m) { m = new THREE.MeshLambertMaterial({ color: hex, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }); colourCache.set(hex, m); }
+function colourMaterial(hex, translucent = false) {
+  const key = `${hex}|${translucent}`;
+  let m = colourCache.get(key);
+  if (!m) {
+    m = new THREE.MeshLambertMaterial({ color: hex, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, transparent: translucent, opacity: translucent ? 0.28 : 1, depthWrite: !translucent });
+    colourCache.set(key, m);
+  }
   return m;
 }
 
@@ -156,7 +160,8 @@ export class Viewer {
     if (visible && this.isolate && !this.isolate.has(k)) visible = false;
     const coloured = this.colour && this.colour.has(k);
     if (visible && this.colour) {
-      if (coloured) mat = colourMaterial(this.colour.get(k));
+      // the site is tinted, not painted solid, so the building on it stays readable
+      if (coloured) mat = colourMaterial(this.colour.get(k), g.userData.type === 'IfcSite');
       else if (this.context === 'ghost') mat = GHOST;
       else if (this.context === 'hidden') visible = false;
     } else if (visible && this.context !== 'normal' && this.isolate) {

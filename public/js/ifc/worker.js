@@ -502,7 +502,7 @@ function exportWithEdits({ key, edits, filename }) {
           const nv = typedValue(mid, unscale(e.value, e.vt, units), e.vt);
           const prop = api.CreateIfcEntity(mid, W.IFCPROPERTYSINGLEVALUE, api.CreateIfcType(mid, W.IFCIDENTIFIER, e.prop), null, nv, null);
           api.WriteLine(mid, prop);
-          ps.HasProperties = [...ensureList(ps.HasProperties), { type: 5, value: prop.expressID }];
+          ps.HasProperties = [...ensureList(ps.HasProperties), new W.Handle(prop.expressID)];
           api.WriteLine(mid, ps);
           report.created++;
         }
@@ -510,9 +510,9 @@ function exportWithEdits({ key, edits, filename }) {
         const nv = typedValue(mid, unscale(e.value, e.vt, units), e.vt);
         const prop = api.CreateIfcEntity(mid, W.IFCPROPERTYSINGLEVALUE, api.CreateIfcType(mid, W.IFCIDENTIFIER, e.prop), null, nv, null);
         api.WriteLine(mid, prop);
-        const ps = api.CreateIfcEntity(mid, W.IFCPROPERTYSET, api.CreateIfcType(mid, W.IFCGLOBALLYUNIQUEID, newGuid()), ownerHist ? { type: 5, value: ownerHist } : null, api.CreateIfcType(mid, W.IFCLABEL, e.pset), null, [{ type: 5, value: prop.expressID }]);
+        const ps = api.CreateIfcEntity(mid, W.IFCPROPERTYSET, api.CreateIfcType(mid, W.IFCGLOBALLYUNIQUEID, newGuid()), ownerHist ? new W.Handle(ownerHist) : null, api.CreateIfcType(mid, W.IFCLABEL, e.pset), null, [new W.Handle(prop.expressID)]);
         api.WriteLine(mid, ps);
-        const rel = api.CreateIfcEntity(mid, W.IFCRELDEFINESBYPROPERTIES, api.CreateIfcType(mid, W.IFCGLOBALLYUNIQUEID, newGuid()), ownerHist ? { type: 5, value: ownerHist } : null, null, null, [{ type: 5, value: e.elementId }], { type: 5, value: ps.expressID });
+        const rel = api.CreateIfcEntity(mid, W.IFCRELDEFINESBYPROPERTIES, api.CreateIfcType(mid, W.IFCGLOBALLYUNIQUEID, newGuid()), ownerHist ? new W.Handle(ownerHist) : null, null, null, [new W.Handle(e.elementId)], new W.Handle(ps.expressID));
         api.WriteLine(mid, rel);
         if (!psetsOf.has(e.elementId)) psetsOf.set(e.elementId, []);
         psetsOf.get(e.elementId).push(ps.expressID);
