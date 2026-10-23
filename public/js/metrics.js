@@ -49,8 +49,10 @@ export function groundLevel(m) {
   return { y: g.y, storey: g };
 }
 
+// aboveGround: only elements that rise > 0.3 m above the ground floor (ignores at-grade
+// works such as ramps, slabs on grade and basements when measuring the envelope).
 export function buildingBounds(m, { aboveGround = false } = {}) {
-  const g = aboveGround ? groundLevel(m).y - 0.05 : -Infinity;
+  const g = aboveGround ? groundLevel(m).y + 0.3 : -Infinity;
   const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
   let n = 0;
   const strays = new Set(m.strays || []);
@@ -66,7 +68,7 @@ export function buildingBounds(m, { aboveGround = false } = {}) {
 
 // Footprint area by rasterising element plan bounds on a grid (m²).
 export function footprintArea(m, cell = 0.5) {
-  const g = groundLevel(m).y - 0.05;
+  const g = groundLevel(m).y + 0.3;
   const cells = new Set();
   const strays = new Set(m.strays || []);
   for (const el of m.elements) {

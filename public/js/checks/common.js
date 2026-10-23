@@ -49,7 +49,7 @@ export function isExternal(m, el) {
 export function matchesWhere(m, el, where) {
   if (!where) return true;
   if (where.space && !spaceKind(m, el, where.space)) return false;
-  if (where.not && spaceKind(m, el, where.not)) return false;
+  if (where.not && [].concat(where.not).some((k) => spaceKind(m, el, k))) return false;
   if (where.loadBearing) { const p = findProp(m, el.id, '*', 'LoadBearing'); if (!p || !(p.value === true || p.value === 'TRUE' || p.value === 'T')) return false; }
   if (where.predefinedNot && new RegExp(`^(${where.predefinedNot})$`, 'i').test(String(el.predefined || ''))) return false;
   if (where.external && !isExternal(m, el)) return false;

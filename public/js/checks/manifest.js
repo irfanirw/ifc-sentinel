@@ -153,7 +153,7 @@ row('scdf-travel-distance', 'SCDF', 'high', 'D', 'IfcSpace', 'Travel distance to
 row('scdf-fire-compartment', 'SCDF', 'medium', 'D', 'IfcSpace', 'Fire compartment identifier', 'Every space declares its FireCompartment identifier.', fn('scdf', 'fireCompartment'));
 row('scdf-wall-fire-rating', 'SCDF', 'medium', 'D', 'IfcWall', 'Wall fire rating', 'Every wall declares FireRating.', value('IfcWall', PS.wall, 'FireRating'));
 row('scdf-slab-fire-rating', 'SCDF', 'medium', 'D', 'IfcSlab', 'Slab fire rating', 'Every slab declares FireRating.', value('IfcSlab', PS.slab, 'FireRating'));
-row('scdf-occupant-load', 'SCDF', 'medium', 'D', 'IfcSpace', 'Occupant load factor', 'Every occupiable space declares OccupantLoad (persons / m²).', value('IfcSpace', PS.space, 'OccupantLoad', 'present', { not: 'gfa' }));
+row('scdf-occupant-load', 'SCDF', 'medium', 'D', 'IfcSpace', 'Occupant load factor', 'Every occupiable space declares OccupantLoad (persons / m²) — lots, stairs, toilets and service spaces excluded.', value('IfcSpace', PS.space, 'OccupantLoad', 'present', { not: ['gfa', 'parking', 'driveway', 'stair', 'toilet', 'refuse', 'carpark', 'loading'] }));
 row('scdf-purpose-group', 'SCDF', 'high', 'D', 'IfcBuilding', 'Purpose group', 'The building declares its SCDF PurposeGroup.', value('IfcBuilding', PS.building, 'PurposeGroup'));
 row('scdf-fire-engine-access', 'SCDF', 'medium', 'D', 'IfcSite', 'Fire engine accessway', 'The site declares FireEngineAccessway provision.', value('IfcSite', PS.site, 'FireEngineAccessway'));
 row('scdf-stair-fire-rating', 'SCDF', 'medium', 'D', 'IfcStair', 'Stair fire rating', 'Exit stairs declare FireRating.', value('IfcStair', PS.stair, 'FireRating'));

@@ -27,7 +27,7 @@ export function geometry(rule, ctx) {
 
 export function overlap(rule, ctx) {
   const pairs = [];
-  let checked = 0;
+  let checked = 0, nestedCount = 0;
   for (const m of ctx.models) {
     const byStorey = new Map();
     for (const el of m.byType.get('IfcSpace') || []) {
@@ -49,12 +49,15 @@ export function overlap(rule, ctx) {
           const areaA = (a.max[0] - a.min[0]) * (a.max[2] - a.min[2]);
           const areaC = (c.max[0] - c.min[0]) * (c.max[2] - c.min[2]);
           const share = (ox * oz) / Math.min(areaA, areaC);
-          if (share > 0.2) pairs.push({ m, a: list[i].el, b: list[j].el, area: ox * oz, share });
+          // a small space wholly inside a much larger one is a nested zone (lot in a car park), not a clash
+          const nested = share > 0.95 && Math.max(areaA, areaC) > 4 * Math.min(areaA, areaC);
+          if (nested) nestedCount++;
+          else if (share > 0.2) pairs.push({ m, a: list[i].el, b: list[j].el, area: ox * oz, share });
         }
       }
     }
   }
-  ctx.log(`> ${checked} same-storey space pairs compared (plan bounding boxes)`);
+  ctx.log(`> ${checked} same-storey space pairs compared (plan bounding boxes); ${nestedCount} nested zones ignored`);
   if (!checked) return [{ severity: SEVERITY.INFO, code: 'NOT_APPLICABLE', label: 'Fewer than two room spaces on any storey' }];
   if (!pairs.length) return [{ severity: SEVERITY.PASS, code: 'NO_OVERLAP', label: `No overlapping spaces (${checked} pairs)` }];
   for (const p of pairs.slice(0, 8)) ctx.log(`> [OVERLAP] ${p.a.longName || p.a.name} ∩ ${p.b.longName || p.b.name}: ${p.area.toFixed(1)} m² (${(p.share * 100).toFixed(0)}%)`, 'w');
