@@ -664,5 +664,16 @@ table.lv td.num, table.lv th.num { text-align: right; font-family: var(--mono); 
   .muted, .dim, .rep-head .crumbs, .stat .k, .hashbox .k, .auth-bar .bot, .fail-card .f { color: #555 !important; }
   .hashbox .v, .rep-head .ref, .decl b, .rep-sec-h .ms { color: #a85a00 !important; }
   body.print-decl .report-root > *:not(.decl-card):not(.rep-head) { display: none !important; }
+  .rep-summary { grid-template-columns: auto 1fr !important; }
+  .rep-summary .stats4 { grid-column: 1 / -1; }
+  .auth-bars { grid-template-columns: 1fr 1fr !important; }
+  .rep-2col { grid-template-columns: 1fr !important; }
+  .fail-grid { grid-template-columns: 1fr 1fr !important; }
+  .c-pass, .stat .s { color: #1f7a1f !important; } .c-warn { color: #a85a00 !important; } .c-fail, .fail-card .code { color: #b3261e !important; } .c-info { color: #00658f !important; }
+  .rep-head .crumbs .sec, .hashbox [style*="secondary"], .kv .v { color: #333 !important; }
+  .verdict.fail { background: #b3261e !important; color: #fff !important; }
+  .fail-card .d, .fail-card .t { color: #111 !important; }
+  .sig { height: 110px; }
+  .report-root [style*="--on-v"], .report-root .sect-h, .report-root .dim, .auth-bar .top, .stat .k { color: #333 !important; }
   .decl-grid { grid-template-columns: 1fr 260px !important; }
 }
