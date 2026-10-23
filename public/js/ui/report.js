@@ -118,8 +118,8 @@ function render() {
       h('div.rep-card',
         h('div.rep-sec-h', icon('square_foot'), 'Section B: Regulatory takeoff & quantum auditing (§4.5)', h('span', { style: { marginLeft: 'auto', fontFamily: 'var(--mono)', fontSize: '11px', color: 'var(--secondary)' } }, 'Predicate: IfcSpace[AREA_GFA] ∧ AVF_IncludeAsGFA')),
         h('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' } },
-          h('div', h('div.dim', 'Gross Floor Area (GFA)'), h('div', { style: { font: '600 26px/32px var(--mono)' } }, fmt(met.gfa.value, 2), h('small', { style: { color: 'var(--primary)', fontSize: '14px' } }, ' m²')), allow ? h('div.mono', { style: { fontSize: '11.5px', color: met.gfa.value > allow ? 'var(--error)' : 'var(--tertiary)' } }, `URA maximum ${fmt(allow, 2)} m² · ${met.gfa.value > allow ? 'over by' : 'reserve'} ${fmt(Math.abs(allow - met.gfa.value), 2)} m²`) : null),
-          h('div', h('div.dim', 'Statutory GFA (SGFA)'), h('div', { style: { font: '600 26px/32px var(--mono)' } }, fmt(met.sgfa.value, 2), h('small', { style: { color: 'var(--secondary)', fontSize: '14px' } }, ' m²')), h('div.mono.dim', { style: { fontSize: '11.5px' } }, `unverified ${fmt(met.gfa.subtotals.unverified, 1)} m² · excluded ${fmt(met.gfa.subtotals.excluded, 1)} m²`))),
+          h('div', h('div.dim', 'Gross Floor Area (GFA)'), h('div', { class: 'bignum' }, fmt(met.gfa.value, 2), h('small', { style: { color: 'var(--primary)', fontSize: '14px' } }, ' m²')), allow ? h('div.mono', { style: { fontSize: '11.5px', color: met.gfa.value > allow ? 'var(--error)' : 'var(--tertiary)' } }, `URA maximum ${fmt(allow, 2)} m² · ${met.gfa.value > allow ? 'over by' : 'reserve'} ${fmt(Math.abs(allow - met.gfa.value), 2)} m²`) : null),
+          h('div', h('div.dim', 'Statutory GFA (SGFA)'), h('div', { class: 'bignum' }, fmt(met.sgfa.value, 2), h('small', { style: { color: 'var(--secondary)', fontSize: '14px' } }, ' m²')), h('div.mono.dim', { style: { fontSize: '11.5px' } }, `unverified ${fmt(met.gfa.subtotals.unverified, 1)} m² · excluded ${fmt(met.gfa.subtotals.excluded, 1)} m²`))),
         h('div.sect-h', { style: { marginTop: '12px' } }, 'By-use quantum split', h('span.aside', `Total ${byUse.length ? '100.0' : '0.0'}% allocation`)),
         byUse.length ? [h('div.stack', { style: { height: '10px' } }, byUse.map(([u, a], i) => h('div', { title: u, style: { width: `${(100 * a) / met.gfa.value}%`, background: useColours[i % useColours.length] } }))),
           h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '6px' } }, byUse.slice(0, 6).map(([u, a], i) => h('div.stat', { style: { textAlign: 'center' } }, h('div.k', h('span', { style: { color: useColours[i % useColours.length] } }, '● '), u), h('div', { style: { font: '600 14px var(--mono)' } }, `${fmt(a, 2)} m²`), h('div.dim.mono', { style: { fontSize: '11px' } }, `${((100 * a) / met.gfa.value).toFixed(1)}% share`))))]
@@ -127,8 +127,8 @@ function render() {
         h('div.sect-h', { style: { marginTop: '12px' } }, 'Level-by-level segmentation', h('span.aside', `${levels.length} storey bands`)),
         h('table.lv', h('tr', h('th', 'Level / elevation'), h('th', 'Primary use'), h('th.num', 'Computed area'), h('th.num', 'GFA applicable'), h('th', 'Status')),
           levels.map((l) => {
-            const status = l.sgfa > 0 && l.gfa === 0 ? 'Audit flag' : 'Pass';
-            return h('tr', h('td', `${l.name}${l.elevation != null ? ` (${l.elevation >= 0 ? '+' : ''}${l.elevation.toFixed(3)} m)` : ''}`), h('td', l.primary), h('td.num', `${fmt(l.area || met.nfa.byLevel.get(l.name) || 0, 2)} m²`), h('td.num', `${fmt(l.gfa, 2)} m²`), h('td', { class: status === 'Pass' ? 'c-pass' : 'c-warn' }, status));
+            const status = l.status;
+            return h('tr', h('td', `${l.name}${l.elevation != null ? ` (${l.elevation >= 0 ? '+' : ''}${l.elevation.toFixed(3)} m)` : ''}`), h('td', l.primary), h('td.num', `${fmt(l.area || met.nfa.byLevel.get(l.name) || 0, 2)} m²`), h('td.num', `${fmt(l.gfa, 2)} m²`), h('td', { class: status === 'Pass' ? 'c-pass' : status === 'Audit flag' ? 'c-warn' : 'dim' }, status));
           })))),
 
     // Section C

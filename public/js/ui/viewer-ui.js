@@ -105,7 +105,14 @@ function renderLegend() {
       h('button.icon-btn.sm', { title: 'Clear highlight', on: { click: () => { state.checks.activeFinding = null; state.activeRule = null; state.activeTypes.clear(); state.viewer.colourBy = 'none'; A.applyViewerState(); emit('filters'); emit('finding'); } } }, icon('close'))),
     h('div.legend-rows', lg.rows.map((r) => {
       const colour = r.sev ? `var(--sev-${r.sev})` : hex(r.colour);
-      return h('div.legend-row', { title: r.label || SEVERITY_LABEL[r.sev] },
+      const viewer = A.getViewer();
+      const off = r.keys?.length && r.keys.every((k) => viewer.hidden.has(k));
+      // legend-edit: click a row to hide / show that population
+      return h(`div.legend-row${off ? '.off' : ''}`, { title: `${r.label || SEVERITY_LABEL[r.sev]} — click to ${off ? 'show' : 'hide'}`, on: { click: () => {
+        if (!r.keys?.length) return;
+        for (const k of r.keys) off ? viewer.hidden.delete(k) : viewer.hidden.add(k);
+        viewer.restyle(); renderLegend();
+      } } },
         h('span.sw', { style: { background: colour } }),
         h('span.lbl', r.sev && !r.label ? `${SEVERITY_LABEL[r.sev]} / ${r.sev[0].toUpperCase() + r.sev.slice(1)}` : r.label),
         h('span.n', r.n?.toLocaleString?.() ?? ''));

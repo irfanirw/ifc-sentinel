@@ -7,6 +7,13 @@ import { OrbitControls } from 'three/addons/OrbitControls.js';
 const GHOST = new THREE.MeshLambertMaterial({ color: 0x8b93a1, transparent: true, opacity: 0.07, depthWrite: false, side: THREE.DoubleSide });
 const SPACE = new THREE.MeshLambertMaterial({ color: 0x80cfff, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide });
 const SELECT = new THREE.MeshLambertMaterial({ color: 0xffb779, emissive: 0x6a3a10, side: THREE.DoubleSide });
+// plan-view drafting styles: dark floor plates, light cut elements, see-through rooms
+const PLAN_FLOOR = new THREE.MeshBasicMaterial({ color: 0x232830, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 });
+const PLAN_CUT = new THREE.MeshBasicMaterial({ color: 0xdfe2ec, side: THREE.DoubleSide });
+const PLAN_OPENING = new THREE.MeshBasicMaterial({ color: 0x80cfff, side: THREE.DoubleSide });
+const PLAN_SPACE = new THREE.MeshBasicMaterial({ color: 0x80cfff, transparent: true, opacity: 0.08, depthWrite: false, side: THREE.DoubleSide });
+const FLOORISH = /IfcSlab|IfcCovering|IfcRoof|IfcSite|IfcGeographicElement|IfcFooting|IfcPlate/;
+const OPENINGISH = /IfcDoor|IfcWindow/;
 const matCache = new Map();
 
 function baseMaterial([r, g, b, a]) {
@@ -172,6 +179,11 @@ export class Viewer {
       else if (!mat) mat = SPACE;
     }
     if (visible && isSpace && coloured) mat = colourMaterial(this.colour.get(k));
+    if (this.plan && !coloured && !(this.colour && this.context !== 'normal')) {
+      const t = g.userData.type;
+      if (isSpace) { visible = !this.hidden.has(k) && !(this.isolate && !this.isolate.has(k)); mat = PLAN_SPACE; }
+      else if (visible) mat = FLOORISH.test(t) ? PLAN_FLOOR : OPENINGISH.test(t) ? PLAN_OPENING : PLAN_CUT;
+    }
     if (this.selected === k) { visible = true; mat = SELECT; }
     g.visible = visible;
     for (const m of g.userData.parts) {
@@ -307,7 +319,7 @@ export class Viewer {
     this.controls.enableRotate = false;
     const box = this.boundsOf();
     this._planFrame(box);
-    this._applyClipping();
+    this.restyle();
     this.onChange?.();
   }
   _planFrame(box) {
@@ -338,7 +350,7 @@ export class Viewer {
     this.controls.object = this.persp;
     this.controls.enableRotate = true;
     this.ortho.up.set(0, 1, 0);
-    this._applyClipping();
+    this.restyle();
     this.fit(null, { animate: false });
     this.onChange?.();
   }
@@ -351,7 +363,7 @@ export class Viewer {
       planes.push(new THREE.Plane(new THREE.Vector3(0, 1, 0), -(this.plan.y - this.plan.depth)));
     }
     this.clipPlanes = planes;
-    const all = new Set([GHOST, SPACE, SELECT, ...matCache.values(), ...colourCache.values()]);
+    const all = new Set([GHOST, SPACE, SELECT, PLAN_FLOOR, PLAN_CUT, PLAN_OPENING, PLAN_SPACE, ...matCache.values(), ...colourCache.values()]);
     for (const m of all) { m.clippingPlanes = planes.length ? planes : null; m.needsUpdate = true; }
     if (this.outlines) this.outlines.traverse((o) => { if (o.material) { o.material.clippingPlanes = planes.length ? planes : null; } });
     this.requestRender();

@@ -68,6 +68,10 @@ export async function loadBuffer(name, buffer) {
     viewer.addGeometry(model, batch);
   }
   model.identity = identityOf(model);
+  for (const other of state.models) {
+    const r = matchIdentity(other.identity, model.identity);
+    if (r.verdict === 'identical') toast(`${name} has the same content as the already loaded ${other.name} — takeoff totals now count it twice. Unload one copy unless that's intended.`, 'warn', 10000);
+  }
   const strays = findStrays(model);
   state.models.push(model);
   state.activeKey = key;
@@ -201,7 +205,7 @@ export function applyViewerState() {
       colour = new Map();
       for (const e of f.elements) colour.set(e.k, SEVERITY_COLOUR[f.severity]);
       legend.title = `${ruleById.get(af.checkId)?.id || af.checkId}`;
-      legend.rows.push({ sev: f.severity, label: f.label, n: f.elements.length });
+      legend.rows.push({ sev: f.severity, label: f.label, n: f.elements.length, keys: f.elements.map((e) => e.k) });
       legend.sub = f.code;
     }
   } else if (state.viewer.colourBy === 'severity' && state.checks.results.size) {
@@ -211,18 +215,18 @@ export function applyViewerState() {
       const prev = worst.get(e.k);
       if (!prev || SEVERITY_ORDER.indexOf(f.severity) > SEVERITY_ORDER.indexOf(prev)) worst.set(e.k, f.severity);
     }
-    const counts = { pass: 0, info: 0, warn: 0, fail: 0 };
-    for (const [k, s] of worst) { colour.set(k, SEVERITY_COLOUR[s]); counts[s]++; }
+    const bySev = { pass: [], info: [], warn: [], fail: [] };
+    for (const [k, s] of worst) { colour.set(k, SEVERITY_COLOUR[s]); bySev[s].push(k); }
     legend.title = 'Compliance diagnostics';
-    for (const s of ['pass', 'warn', 'fail', 'info']) legend.rows.push({ sev: s, n: counts[s] });
+    for (const s of ['pass', 'warn', 'fail', 'info']) legend.rows.push({ sev: s, n: bySev[s].length, keys: bySev[s] });
   } else if (state.activeRule) {
     const res = state.checks.results.get(state.activeRule);
     if (res) {
       colour = new Map();
-      const counts = {};
-      for (const f of res.findings) for (const e of f.elements) { colour.set(e.k, SEVERITY_COLOUR[f.severity]); counts[f.severity] = (counts[f.severity] || 0) + 1; }
+      const bySev = {};
+      for (const f of res.findings) for (const e of f.elements) { colour.set(e.k, SEVERITY_COLOUR[f.severity]); (bySev[f.severity] ||= []).push(e.k); }
       legend.title = state.activeRule;
-      for (const s of ['pass', 'warn', 'fail', 'info']) if (counts[s]) legend.rows.push({ sev: s, n: counts[s] });
+      for (const s of ['pass', 'warn', 'fail', 'info']) if (bySev[s]) legend.rows.push({ sev: s, n: bySev[s].length, keys: bySev[s] });
     }
   }
   if (!colour && state.activeTypes.size) {
@@ -232,7 +236,7 @@ export function applyViewerState() {
       const c = TYPE_PALETTE[i % TYPE_PALETTE.length];
       const keys = keysOfType(t);
       for (const k of keys) colour.set(k, c);
-      legend.rows.push({ colour: c, label: t, n: keys.length });
+      legend.rows.push({ colour: c, label: t, n: keys.length, keys });
     });
   }
   if (state.solo && colour) isolate = new Set(colour.keys());

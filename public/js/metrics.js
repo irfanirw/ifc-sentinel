@@ -145,7 +145,8 @@ export function computeMetrics(models, preset) {
   }
 
   // GFA: AREA_GFA spaces where AVF_IncludeAsGFA = TRUE (REQ-23)
-  const gfa = { id: 'gfa', key: 'Gross Floor Area (GFA)', unit: 'm²', decimals: 1, value: 0, subtotals: { verified: 0, unverified: 0, excluded: 0 }, items: [], byLevel: new Map(), byUse: new Map() };
+  const gfa = { id: 'gfa', key: 'Gross Floor Area (GFA)', unit: 'm²', decimals: 1, value: 0, subtotals: { verified: 0, unverified: 0, excluded: 0 }, items: [], byLevel: new Map(), byUse: new Map(), levelStatus: new Map() };
+  const bump = (lvl, k, a) => { const s = gfa.levelStatus.get(lvl) || { verified: 0, unverified: 0, excluded: 0 }; s[k] += a; gfa.levelStatus.set(lvl, s); };
   const sgfa = { id: 'sgfa', key: 'Statutory GFA (SGFA)', unit: 'm²', decimals: 1, value: 0, items: [], byLevel: new Map() };
   let includeMissing = 0, includeFalse = 0, areaMissing = 0;
   const sources = new Set();
@@ -157,9 +158,10 @@ export function computeMetrics(models, preset) {
     const lvl = el.storey != null ? (m.byId.get(el.storey)?.name || `#${el.storey}`) : '(no storey)';
     sgfa.value += a.value; sgfa.items.push({ m, el, area: a.value });
     sgfa.byLevel.set(lvl, (sgfa.byLevel.get(lvl) || 0) + a.value);
-    if (!inc || isEmpty(inc.value)) { includeMissing++; gfa.subtotals.unverified += a.value; continue; }
-    if (isFalse(inc.value)) { includeFalse++; gfa.subtotals.excluded += a.value; continue; }
+    if (!inc || isEmpty(inc.value)) { includeMissing++; gfa.subtotals.unverified += a.value; bump(lvl, 'unverified', a.value); continue; }
+    if (isFalse(inc.value)) { includeFalse++; gfa.subtotals.excluded += a.value; bump(lvl, 'excluded', a.value); continue; }
     if (isTrue(inc.value)) {
+      bump(lvl, 'verified', a.value);
       gfa.value += a.value; gfa.subtotals.verified += a.value; gfa.items.push({ m, el, area: a.value });
       gfa.byLevel.set(lvl, (gfa.byLevel.get(lvl) || 0) + a.value);
       const use = GFA_USE(m, el) || 'Unspecified';
@@ -261,9 +263,12 @@ export function levelBreakdown(models, metrics) {
     for (const l of storeyLevels(m)) {
       const name = l.name;
       const spaces = (m.byType.get('IfcSpace') || []).filter((s) => s.storey === l.id && !isGfaSpace(m, s));
+      // primary use = the uses covering the most floor area (not the most rooms)
       const uses = new Map();
-      for (const s of spaces) { const u = (findProp(m, s.id, '*', 'OccupancyType')?.value) || label(s); uses.set(u, (uses.get(u) || 0) + 1); }
+      for (const s of spaces) { const u = (findProp(m, s.id, '*', 'OccupancyType')?.value) || label(s); uses.set(u, (uses.get(u) || 0) + spaceArea(m, s).value); }
       const primary = [...uses.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map((x) => x[0]).join(' / ');
+      const st = metrics.gfa.levelStatus.get(name);
+      const status = !st ? 'n/a' : st.unverified > 0 ? 'Audit flag' : st.excluded > 0 && !st.verified ? 'Excluded' : 'Pass';
       rows.push({
         model: m.name, name, elevation: l.elevation, y: l.y,
         area: (metrics.sgfa.byLevel.get(name) || 0) || (metrics.nfa.byLevel.get(name) || 0),
@@ -271,6 +276,7 @@ export function levelBreakdown(models, metrics) {
         sgfa: metrics.sgfa.byLevel.get(name) || 0,
         primary: primary || '—',
         spaces: spaces.length,
+        status,
       });
     }
   }
