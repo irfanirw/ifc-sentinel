@@ -7,6 +7,7 @@ import { rampSlope } from '../bca/index.js';
 import { SEVERITY } from '../severity.js';
 
 const f2 = (n) => (n ?? 0).toFixed(2);
+const INDUSTRIAL = /indust|factory|warehouse|logistic|workshop|\bb[12]\b|business ?[12]/i;
 const spaces = (ctx, kind) => {
   const out = [];
   for (const m of ctx.models) for (const el of m.byType.get('IfcSpace') || []) if (spaceKind(m, el, kind) && !isGfaSpace(m, el)) out.push({ m, el });
@@ -16,15 +17,19 @@ const spaces = (ctx, kind) => {
 export function parking(rule, ctx) {
   const met = ctx.metrics();
   const p = ctx.preset?.parking || { carPerGfaCommercial: 200, carPerUnitResidential: 1 };
-  let commercial = 0, residentialUnits = 0;
-  for (const [use, a] of met.gfa.byUse) if (/commer|office|retail|shop|f ?& ?b|hotel/i.test(use)) commercial += a;
+  let commercial = 0, industrial = 0, residentialUnits = 0;
+  for (const [use, a] of met.gfa.byUse) {
+    if (INDUSTRIAL.test(use)) industrial += a;
+    else if (/commer|office|retail|shop|f ?& ?b|hotel/i.test(use)) commercial += a;
+  }
   if (!met.gfa.byUse.size) commercial = met.gfa.value || met.nfa.value;
   for (const m of ctx.models) for (const el of m.byType.get('IfcSpace') || []) if (/apartment|dwelling|residential unit|\bunit\b/i.test(textOf(el)) && !isGfaSpace(m, el) && /resid|apart|dwell/i.test(textOf(el))) residentialUnits++;
-  const required = Math.ceil(commercial / p.carPerGfaCommercial) + Math.ceil(residentialUnits * p.carPerUnitResidential);
+  const perIndustrial = p.carPerGfaIndustrial ?? 450;
+  const required = Math.ceil(commercial / p.carPerGfaCommercial) + Math.ceil(industrial / perIndustrial) + Math.ceil(residentialUnits * p.carPerUnitResidential);
   const provided = met.lots.length;
-  ctx.log(`> Commercial GFA ${commercial.toFixed(0)} m² ÷ ${p.carPerGfaCommercial} + ${residentialUnits} units × ${p.carPerUnitResidential} → ${required} lots required; ${provided} modelled`);
+  ctx.log(`> Commercial GFA ${commercial.toFixed(0)} m² ÷ ${p.carPerGfaCommercial} + industrial GFA ${industrial.toFixed(0)} m² ÷ ${perIndustrial} + ${residentialUnits} units × ${p.carPerUnitResidential} → ${required} lots required; ${provided} modelled`);
   const els = met.lots.map(({ m, el }) => ref(m, el));
-  if (!required) return [{ severity: SEVERITY.INFO, code: 'NO_DEMAND', label: `No parking demand derivable (no commercial GFA / residential units); ${provided} lots modelled`, elements: els }];
+  if (!required) return [{ severity: SEVERITY.INFO, code: 'NO_DEMAND', label: `No parking demand derivable (no commercial / industrial GFA or residential units); ${provided} lots modelled`, elements: els }];
   if (provided < required) return [{ severity: provided ? SEVERITY.FAIL : SEVERITY.WARN, code: 'PARKING_SHORTFALL', label: `${provided} lots modelled < ${required} required (indicative ratio)`, detail: provided ? null : 'No lots modelled — they may exist only on 2D drawings.', elements: els, value: provided, expected: required }];
   return [{ severity: SEVERITY.PASS, code: 'PARKING_OK', label: `${provided} lots ≥ ${required} required`, elements: els, value: provided, expected: required }];
 }
@@ -117,10 +122,10 @@ export function loadingBay(rule, ctx) {
   const bays = spaces(ctx, 'loading');
   if (bays.length) return [{ severity: SEVERITY.PASS, code: 'LOADING_BAY_OK', label: `${plural(bays.length, 'loading bay')} provided`, elements: bays.map(({ m, el }) => ref(m, el)) }];
   let commercial = 0;
-  for (const [use, a] of met.gfa.byUse) if (/commer|office|retail|shop|f ?& ?b/i.test(use)) commercial += a;
+  for (const [use, a] of met.gfa.byUse) if (INDUSTRIAL.test(use) || /commer|office|retail|shop|f ?& ?b/i.test(use)) commercial += a;
   return commercial > 0
-    ? [{ severity: SEVERITY.WARN, code: 'LOADING_BAY_MISSING', label: `No loading bay for ${Math.round(commercial)} m² commercial GFA` }]
-    : [{ severity: SEVERITY.INFO, code: 'NOT_APPLICABLE', label: 'No commercial GFA — loading bay not required' }];
+    ? [{ severity: SEVERITY.WARN, code: 'LOADING_BAY_MISSING', label: `No loading bay for ${Math.round(commercial)} m² commercial / industrial GFA` }]
+    : [{ severity: SEVERITY.INFO, code: 'NOT_APPLICABLE', label: 'No commercial or industrial GFA — loading bay not required' }];
 }
 
 export function carparkHeadroom(rule, ctx) {
