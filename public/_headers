@@ -1,0 +1,32 @@
+# Security + caching headers for a PUBLIC static deploy (Cloudflare Pages / Netlify).
+# Drop this file in the publish root (next to index.html) — both hosts read it as-is.
+#
+# IFC Sentinel vendors everything (three.js, web-ifc, fonts) and calls no third-party
+# origin, so the CSP below is strict: default-src 'none' with an explicit allow-list.
+# It needs exactly one inline hash — the importmap in index.html (line 14).
+# If you edit that importmap, regenerate the hash:
+#   python3 -c "import re,hashlib,base64;s=open('index.html').read();i=re.search(r'<script type=\"importmap\">(.*?)</script>',s,16).group(1);print('sha256-'+base64.b64encode(hashlib.sha256(i.encode()).digest()).decode())"
+
+/*
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'sha256-tz7CYWa3zG2A00AgKON99J9AXEBCPjvxVQ+rTfN+m2Q='; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+  Permissions-Policy: geolocation=(), camera=(), microphone=(), usb=(), payment=(), serial=()
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Resource-Policy: same-origin
+
+# Immutable vendored libs + fonts (never change without a rename)
+/vendor/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/css/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# App code has no content hash in the filename — revalidate so updates land
+/js/*
+  Cache-Control: public, max-age=3600, must-revalidate
+
+# Model/report downloads produced in-page
+/*.ifc
+  Cache-Control: no-store
