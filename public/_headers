@@ -20,12 +20,19 @@
 /vendor/*
   Cache-Control: public, max-age=31536000, immutable
 
+# App code and CSS have NO content hash in the filename, so they must revalidate on every
+# load. `max-age` here would mean a user sees stale code for up to an hour after a deploy —
+# exactly the wrong trade-off for a deploy-as-you-go site. Cloudflare answers the
+# revalidation with a cheap 304 when nothing changed.
 /css/*
-  Cache-Control: public, max-age=31536000, immutable
+  Cache-Control: no-cache
 
-# App code has no content hash in the filename — revalidate so updates land
 /js/*
-  Cache-Control: public, max-age=3600, must-revalidate
+  Cache-Control: no-cache
+
+# The deploy marker must never be cached, or "is my update live?" lies
+/version.json
+  Cache-Control: no-store
 
 # Model/report downloads produced in-page
 /*.ifc
