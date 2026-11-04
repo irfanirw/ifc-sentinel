@@ -130,7 +130,9 @@ preferences.
 | `AdvancedProject.ifc` | 42.3 MB | 286 MB | 126 MB | **6.8×** ← representative |
 
 - `performance.memory.jsHeapSizeLimit` measured at **971 MB** on desktop Chrome — **less
-  than half** the app's 2048 MB budget. The budget is therefore not a false alarm.
+  than half** the app's memory budget (2048 MB until 2026-11-04, now **4096 MB** by request). The
+  budget's 70 % warning (2.9 GB) therefore sits well above Chrome's JS heap limit — the budget
+  is a ceiling for the whole tab (JS heap + geometry), not a JS-heap alarm.
 - The live ticker falls back to **×3** when `performance.memory` is unavailable
   (Safari/Firefox), which **under-reports by ~2.7×**.
 - **iPhone ceiling: a few hundred MB per tab → ~40–70 MB of IFC is the practical max.**
@@ -240,7 +242,7 @@ element boxes, not edges.
      checks are metadata-only)
    - **2c** `CIRCLE_SEGMENTS: 16 → 8` for large files
    - **2d** skip `IfcSpace` tessellation unless requested
-3. **Device-aware budget** — `isMobile ? 400 : 4096`; the 2048 MB budget is meaningless on
+3. **Device-aware budget** — `isMobile ? 400 : 4096`; the 4096 MB budget is meaningless on
    iOS, and the app should warn by device, not by file size alone.
 4. **Add the missing documents** (§7).
 5. **Auth** — only if the project store is ever meant to be public. It is a write endpoint

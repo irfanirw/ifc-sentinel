@@ -43,7 +43,8 @@ export const state = {
   presetsDoc: null,
   presetId: lsGet('ifcs.preset', null),
   vps: { ok: null, info: null },
-  memory: { usedMB: 0, budgetMB: lsGet('ifcs.budget', 2048) },
+  // 2048 was the old default; a browser that saved it is moved to the new 4096 default
+  memory: { usedMB: 0, budgetMB: ((b) => (b === 2048 ? 4096 : b))(lsGet('ifcs.budget', 4096)) },
   // Fragments engine: IFCs at or above thresholdMB open through That Open Fragments
   // (-1 = never automatically). Converted models are cached in IndexedDB up to cacheMB.
   frag: { thresholdMB: 40, cacheMB: 2048, cache: true, ...lsGet('ifcs.frag', {}) },

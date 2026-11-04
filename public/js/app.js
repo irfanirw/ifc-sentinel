@@ -256,7 +256,7 @@ function settingsSheet() {
     h('div.dim.mono', { style: { fontSize: '11.5px' } }, `IFC Sentinel v1.0.0 · server ${state.vps.info ? `${state.vps.info.hostname} ${state.vps.info.host}:${state.vps.info.port}` : 'offline'} · store HEAD ${state.vps.info?.store?.head || '—'}`)],
     actions: [{ label: 'Save', kind: 'btn-primary', icon: 'check', action: () => {
       state.author = { name: name.value.trim(), role: role.value.trim() }; persist('author'); emit('author');
-      state.memory.budgetMB = Math.max(256, Number(budget.value) || 2048); lsSet('ifcs.budget', state.memory.budgetMB);
+      state.memory.budgetMB = Math.max(256, Number(budget.value) || 4096); lsSet('ifcs.budget', state.memory.budgetMB);
       state.frag = { thresholdMB: Math.max(-1, Number(fragT.value)), cacheMB: Math.max(128, Number(fragCap.value) || 2048), cache: fragCache.checked }; persist('frag');
       state.project = { ...state.project, name: pname.value.trim(), slug: slugify(slug.value.trim() || pname.value.trim()) }; persist('project'); emit('project');
       tickMemory();
