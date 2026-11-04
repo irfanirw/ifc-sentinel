@@ -101,7 +101,7 @@ preferences.
    and breaks in the browser.
 3. **If you edit the importmap in `index.html`, regenerate the CSP hash in
    `public/_headers`.** A stale `sha256-…` means a **blank page** with a CSP violation.
-   Current hash: `sha256-tz7CYWa3zG2A00AgKON99J9AXEBCPjvxVQ+rTfN+m2Q=`
+   Current hash: `sha256-h1W6Owf3H02Ct2X2rjYUAvjFihxGjaFpQ1yNpTUibV8=`
 4. **`script-src` must keep `'wasm-unsafe-eval'`** or web-ifc's WebAssembly is blocked.
 5. **`/js/*` and `/css/*` must stay `no-cache`**, never `max-age`. Filenames carry no
    content hash, so a `max-age` means users keep old code for up to an hour after a deploy.

@@ -8,7 +8,7 @@
 #   python3 -c "import re,hashlib,base64;s=open('index.html').read();i=re.search(r'<script type=\"importmap\">(.*?)</script>',s,16).group(1);print('sha256-'+base64.b64encode(hashlib.sha256(i.encode()).digest()).decode())"
 
 /*
-  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'sha256-tz7CYWa3zG2A00AgKON99J9AXEBCPjvxVQ+rTfN+m2Q='; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'sha256-h1W6Owf3H02Ct2X2rjYUAvjFihxGjaFpQ1yNpTUibV8='; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: no-referrer

@@ -12,8 +12,9 @@
   "devDependencies": {
     "@fontsource/inter": "^5.0.18",
     "@fontsource/jetbrains-mono": "^5.0.20",
+    "@thatopen/fragments": "3.4.7",
     "material-symbols": "^0.27.0",
-    "three": "0.158.0",
+    "three": "0.182.0",
     "web-ifc": "0.0.77"
   }
 }
