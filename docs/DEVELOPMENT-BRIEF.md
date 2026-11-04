@@ -1,7 +1,7 @@
 <!--
 Mirror of the Obsidian note "Development Brief — IFC Sentinel (Claude Code)".
 Source of truth: ObsidianVault / 02 Projects / IFC Sentinel /.
-Regenerate by copying that note and stripping its frontmatter and its wikilink syntax.
+Regenerate with: node scripts/sync-brief.mjs
 The PRD, Build Spec and UI Design Reference live alongside it in the same vault folder.
 -->
 
@@ -255,12 +255,14 @@ inlined too; a second copy of three would break `instanceof` checks.)
 
 ## 7. Documents this project is missing
 
-The PRD, Build Spec and UI Design Reference exist. These do not, and each maps to a defect
-class that has already occurred:
+**In place as of 2026-11-04:** `CLAUDE.md` at the repo root (the non-negotiable rules, read
+automatically every session) and `docs/DEVELOPMENT-BRIEF.md` — a mirror of this note, kept in
+sync by `node scripts/sync-brief.mjs`.
+
+Still missing — each maps to a defect class that has already occurred:
 
 | Missing | Prevents |
 |---|---|
-| **`CLAUDE.md`** (repo root) | re-deriving conventions every session; the rules in §2 being forgotten |
 | `docs/API.md` | undocumented endpoints, no auth, inconsistent error shapes → the HTML-vs-JSON crash |
 | `docs/NFR.md` | size / memory / browser-matrix / a11y budgets drifting unnoticed |
 | `docs/DOD.md` | "works on my screen" shipping — the stale-cache and layout bugs |
