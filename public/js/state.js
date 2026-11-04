@@ -49,6 +49,8 @@ export const state = {
   // (-1 = never automatically). Converted models are cached in IndexedDB up to cacheMB.
   frag: { thresholdMB: 40, cacheMB: 2048, cache: true, ...lsGet('ifcs.frag', {}) },
   share: null,           // read-only shared run being viewed
+  clash: null,           // last clash run: { rule, tolMM, results:[…], candidates, ms, at }
+  clashFocus: null,      // clash result being shown in 3D
 };
 
 export function persist(what) {

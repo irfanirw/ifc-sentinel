@@ -51,6 +51,26 @@ same file reopens without converting, and **Add ▾ → Save as Fragments bundle
 `.ifcsfrag` that opens later without the IFC (drag it in, or *Open Fragments bundle*). Exporting
 edited IFC needs the source `.ifc` in the session.
 
+## Clash Diagnostics
+
+Rail → **Clash Diagnostics** opens a drawer under the 3D view. Pick a rule set (MEP vs
+Structure, MEP vs MEP, Structure vs Architecture, Furniture vs Walls & Columns, All vs All) or
+custom IFC classes; with several models loaded, set A and set B can come from different files
+(e.g. MEP model vs structure model). Detection runs in the browser on either engine:
+
+- broad phase — element bounding boxes, overlapping by more than the tolerance (default 10 mm) on every axis;
+- narrow phase — triangle–triangle intersection in a worker (touching faces and shared edges are
+  contact, not clashes), plus point-in-mesh for one element wholly inside another;
+- excluded — spaces, openings, site/geographic elements, doors/windows in their host walls,
+  coverings on their substrate, and parts of the same assembly.
+
+Click a clash to isolate both elements (A amber, B blue) with a marker at the clash; set a status
+(New / Active / Reviewed / Approved / Resolved, remembered per GUID pair), raise a BCF issue, or
+export CSV. Open clashes are summarised in the Readiness Report.
+
+All loaded models share one datum (the first model's origin), so discipline models of the same
+building line up across both engines.
+
 ## Layout
 
 ```
@@ -68,6 +88,7 @@ public/js/model-id.js          content identity (256 smallest GUID hashes)
 public/js/project.js           project file format v1 + migration
 public/js/bcf/                 BCF 2.1 export / 2.1+3.0 import, zip
 public/js/frag/                Fragments: converter worker, IndexedDB cache, .ifcsfrag bundles
+public/js/clash/               clash detection: core (broad/narrow phase, rules), worker, engine
 public/js/checks/manifest.js   the hardcoded Singapore rule set (Design 75 / Construction 158)
 public/js/checks/registry.js   static MANIFEST + lazy load()
 public/js/checks/runner.js     sequential runner, progress, abort
@@ -93,7 +114,7 @@ scripts/make-demo.js           synthetic IFC4 / IFC-SG demo model with deliberat
 | VPS layer | 36–38 | git project store with history/rollback, team presets editable in-app (committed), share links (`/?share=<id>`) |
 
 Design open questions, as built: **Q1** one responsive codebase (phone stacks the panes);
-**Q2** IDS Specifications and Clash Diagnostics are on the rail but marked P2; the console
+**Q2** Clash Diagnostics is built; IDS Specifications is on the rail but marked P2; the console
 terminal is live (`` ` `` key); **Q3** the HUD strip stays on phones and scrolls sideways.
 
 ## Caveats

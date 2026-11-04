@@ -356,6 +356,33 @@ pset(ramp, 'SGPset_Ramp', { SurfaceFinish: V.label('Grooved concrete'), Gradient
 pset(site, 'SGPset_Site', { LandUseZoning: V.label('Commercial'), GrossPlotRatio: V.real(4.2), LotNumber: V.label('MK24-01234X'), FireEngineAccessway: V.bool(true), VehicularAccessPoint: V.label('Marina Way (left-in / left-out)'), GreenVergeWidth: V.plen(2.4), SiteArea: V.area(PLOT_W * PLOT_D), SightlineClear: V.bool(true), NoiseMitigation: undefined });
 pset(building, 'SGPset_Building', { BuildingUse: V.label('Commercial Office'), PurposeGroup: V.label('V — Office'), PostalCode: V.label('018989') });
 
+// MEP services — appended last so every earlier GUID is unchanged. Some clash on purpose
+// (for Clash Diagnostics), some run clear of everything.
+const DX = add('IFCDIRECTION((1.,0.,0.))'), DY = add('IFCDIRECTION((0.,1.,0.))');
+function service(type, L, name, x, y, z, dir, length, profile, args, st) {
+  const pl = place(L.pl, x, y, z, dir === 'x' ? DX : DY, dir === 'x' ? DY : DX);
+  const prof = profile.r
+    ? add(`IFCCIRCLEPROFILEDEF(.AREA.,$,${add(`IFCAXIS2PLACEMENT2D(${add('IFCCARTESIANPOINT((0.,0.))')},$)`)},${mm(profile.r)})`)
+    : add(`IFCRECTANGLEPROFILEDEF(.AREA.,$,${add(`IFCAXIS2PLACEMENT2D(${add('IFCCARTESIANPOINT((0.,0.))')},$)`)},${mm(profile.w)},${mm(profile.h)})`);
+  const solid = add(`IFCEXTRUDEDAREASOLID(${prof},${wcs},${zDir},${mm(length)})`);
+  add(`IFCSTYLEDITEM(${solid},(${styles[st]}),$)`);
+  const id = add(`${type}(${guid()},$,${str(name)},$,$,${pl},${shape([solid])},$,${args})`);
+  inStorey(L.id, id);
+  return id;
+}
+style('pipe', 0.20, 0.55, 0.85); style('duct', 0.75, 0.75, 0.80); style('tray', 0.85, 0.65, 0.20);
+const lv = (n) => LEVELS.find((l) => l.name === n);
+const pipeProps = (id, dn, sys) => pset(id, 'SGPset_PipeSegment', { NominalDiameter: V.plen(dn), SystemType: V.label(sys) });
+// clashes
+pipeProps(service('IFCPIPESEGMENT', lv('L03'), 'CHW Pipe L03-01 (through columns)', BX0 + 8, BY0 + 21, 3.2, 'x', 22, { r: 0.075 }, '.RIGIDSEGMENT.', 'pipe'), 0.15, 'Chilled water');
+pset(service('IFCDUCTSEGMENT', lv('L04'), 'Supply Air Duct L04-01 (into column)', BX0 + 14.5, BY0 + 2, 3.3, 'y', 10, { w: 0.6, h: 0.4 }, '.RIGIDSEGMENT.', 'duct'), 'SGPset_DuctSegment', { Width: V.plen(0.6), Height: V.plen(0.4), SystemType: V.label('Supply air') });
+pipeProps(service('IFCPIPESEGMENT', lv('L02'), 'Condensate Pipe L02-01 (through facade)', BX0 + 31.5, BY1 - 1.5, 2.8, 'y', 2.1, { r: 0.05 }, '.RIGIDSEGMENT.', 'pipe'), 0.1, 'Condensate');
+pipeProps(service('IFCPIPESEGMENT', lv('L05'), 'Sprinkler Main L05-01', BX0 + 16, BY0 + 10, 3.0, 'x', 8, { r: 0.05 }, '.RIGIDSEGMENT.', 'pipe'), 0.1, 'Fire protection');
+pipeProps(service('IFCPIPESEGMENT', lv('L05'), 'Domestic Water L05-02 (crosses sprinkler main)', BX0 + 20, BY0 + 6, 3.0, 'y', 8, { r: 0.05 }, '.RIGIDSEGMENT.', 'pipe'), 0.1, 'Domestic water');
+// clear of everything
+pipeProps(service('IFCPIPESEGMENT', lv('L05'), 'Domestic Water L05-03 (300 mm above main)', BX0 + 22, BY0 + 6, 3.4, 'y', 8, { r: 0.05 }, '.RIGIDSEGMENT.', 'pipe'), 0.1, 'Domestic water');
+pset(service('IFCCABLECARRIERSEGMENT', lv('L06'), 'Cable Tray L06-01', BX0 + 8, BY0 + 30, 3.6, 'x', 4, { w: 0.3, h: 0.1 }, '.CABLETRAYSEGMENT.', 'tray'), 'SGPset_CableCarrierSegment', { Width: V.plen(0.3) });
+
 // containment + aggregation
 add(`IFCRELCONTAINEDINSPATIALSTRUCTURE(${guid()},$,$,$,(${siteElems.join(',')}),${site})`);
 for (const [st, els] of contained) add(`IFCRELCONTAINEDINSPATIALSTRUCTURE(${guid()},$,$,$,(${els.join(',')}),${st})`);

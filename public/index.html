@@ -62,7 +62,7 @@
     <aside class="rail" id="rail">
       <button data-rail="tree" title="Hierarchy Tree"><span class="ms">account_tree</span></button>
       <button data-rail="rules" title="Validation Rules"><span class="ms">rule</span></button>
-      <button data-rail="clash" title="Clash Diagnostics (P2)"><span class="ms">emergency</span></button>
+      <button data-rail="clash" title="Clash Diagnostics"><span class="ms">emergency</span></button>
       <button data-rail="spatial" title="Spatial Query"><span class="ms">filter_alt</span></button>
       <button data-rail="ids" title="IDS Specifications (P2)"><span class="ms">verified</span></button>
       <button data-rail="reports" title="Auditing Reports"><span class="ms">lab_profile</span></button>
@@ -143,6 +143,7 @@
       </section>
     </main>
 
+    <div class="drawer clash-drawer" id="clash" hidden></div>
     <div class="drawer" id="terminal" hidden>
       <div class="drawer-head"><span class="ms">terminal</span>Console <span class="dim" id="term-count"></span><span class="grow"></span><button class="icon-btn sm" data-act="term-clear" title="Clear"><span class="ms">delete_sweep</span></button><button class="icon-btn sm" data-act="term-close" title="Close"><span class="ms">close</span></button></div>
       <pre class="drawer-body" id="term-body"></pre>

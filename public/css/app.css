@@ -573,6 +573,23 @@ table.lv td.num, table.lv th.num { text-align: right; font-family: var(--mono); 
 .drawer-head { display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 12px; font: 600 12px var(--mono); border-bottom: 1px solid var(--line); text-transform: uppercase; letter-spacing: .05em; }
 .drawer-head .ms { color: var(--primary); }
 .drawer-body { flex: 1; margin: 0; padding: 8px 12px; overflow: auto; font: 400 11.5px/17px var(--mono); color: var(--on-v); white-space: pre-wrap; }
+.clash-drawer { height: 42vh; z-index: 690; }
+/* the workspace shrinks above the drawer, so the 3D view (and fit-to-clash) stays visible */
+.app.clash-open .main { padding-bottom: 42vh; }
+.clash-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.clash-controls label { display: flex; flex-direction: column; gap: 3px; font: 500 10.5px var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.clash-controls select, .clash-controls input { background: var(--s-low); border: 1px solid var(--line); border-radius: var(--r); padding: 4px 6px; font: 400 12px var(--mono); color: var(--on); outline: 0; text-transform: none; letter-spacing: 0; }
+.clash-controls input:not([type=number]) { width: 220px; }
+.clash-controls select:focus, .clash-controls input:focus { border-color: var(--primary); }
+.clash-body { flex: 1; overflow: auto; min-height: 0; }
+.clash-table td { vertical-align: middle; }
+.clash-table tr { cursor: pointer; }
+.clash-table tr:hover td { background: var(--s); }
+.clash-table tr.active td { background: rgba(255, 183, 121, .1); }
+.clash-table b.mono { font-weight: 500; font-size: 12px; }
+.clash-table .swatch { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; vertical-align: 1px; }
+select.clash-status { border: 0; outline: 0; cursor: pointer; font: 600 11px var(--mono); text-transform: uppercase; }
+select.clash-status option { background: var(--s-high); color: var(--on); }
 .drawer-body .e { color: var(--error); } .drawer-body .w { color: var(--primary); } .drawer-body .o { color: var(--tertiary); }
 
 /* ---------- responsive ---------- */
@@ -649,6 +666,8 @@ table.lv td.num, table.lv th.num { text-align: right; font-family: var(--mono); 
   .rep-summary .stats4 { grid-column: 1 / -1; grid-template-columns: 1fr 1fr; }
   .auth-bars { grid-template-columns: 1fr; }
   .drawer { left: 0; }
+  .clash-drawer { height: 62vh; }
+  .app.clash-open .main { padding-bottom: 62vh; }
   .hud { font-size: 11px; }
 }
 

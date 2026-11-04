@@ -10,6 +10,7 @@ import { initInspector } from './ui/inspector.js';
 import { initCompliance, presetSheet } from './ui/compliance.js';
 import { initIssues, ensureAuthor } from './ui/issues.js';
 import { initReport } from './ui/report.js';
+import { initClash, toggleClash } from './ui/clash.js';
 import { MANIFEST, AUTHORITIES, AUTHORITY_NAME, rulesFor } from './checks/manifest.js';
 import { SEVERITY_SHORT } from './checks/severity.js';
 import { slugify } from './project.js';
@@ -28,6 +29,7 @@ initInspector();
 initCompliance();
 initIssues();
 initReport();
+initClash();
 
 // ---------------------------------------------------------------- tabs
 function renderTab() {
@@ -134,7 +136,7 @@ $('#rail').addEventListener('click', (e) => {
   const r = b.dataset.rail;
   if (r === 'tree') { A.setTab('takeoff'); if (state.models.length) treeSheet(); }
   else if (r === 'rules') { A.setTab('compliance'); rulesSheet(); }
-  else if (r === 'clash') toast('Clash Diagnostics is planned for v2 (P2).', 'info');
+  else if (r === 'clash') toggleClash();
   else if (r === 'spatial') { A.setTab('takeoff'); state.ltab = 'queries'; emit('filters'); setTimeout(() => $('#lpanel-body .search input')?.focus(), 50); }
   else if (r === 'ids') toast('IDS Specifications is planned for v2 (P2).', 'info');
   else if (r === 'reports') A.setTab('report');
@@ -287,6 +289,7 @@ function helpSheet() {
     li('2 · Compliance Engine', 'Run the hardcoded Singapore gateway (Design 75 / Construction 158). Click a finding for the differential, GUIDs and computation log; "3D" highlights the failing elements.'),
     li('3 · Issues & BCF', 'Raise issues from the viewport or from findings (snapshot + linked GUIDs). Import / export BCF 2.1 packages.'),
     li('4 · Readiness Report', 'Summary by authority, integrity hash, takeoff, blocking failures, QP declaration. "Export official PDF" uses the browser print dialog.'),
+    li('Clash diagnostics', 'Rail → Clash Diagnostics: pick a rule set (MEP vs Structure, MEP vs MEP, …) or custom classes, optionally set A and B to different models, and run. Touching faces and doors/windows in their host walls are not clashes. Click a clash to isolate it in 3D; set its status or raise a BCF issue.'),
     li('Large models', 'IFCs over the Settings threshold (default 40 MB) open with the Fragments engine: converted once in a background worker, cached in this browser, and saveable as a .ifcsfrag bundle that opens without the IFC (Add ▾ menu).'),
     h('div.sect-h', { style: { marginTop: '12px' } }, 'Viewer'),
     li('Mouse', 'Left-drag orbit · right-drag / two-finger pan · wheel zoom · click select · double-click zoom to element'),

@@ -68,6 +68,7 @@ function tool(name, btn, viewer) {
       if (!spaces.length && !sites.length) toast('No IfcSpace / IfcSite geometry to outline', 'warn');
     } else viewer.clearOutlines();
   } else if (name === 'showall') {
+    A.clearClashFocus(false);
     state.activeTypes.clear(); state.solo = false; state.activeRule = null; state.checks.activeFinding = null; v.colourBy = 'none';
     viewer.showAll(); v.outlines = false; viewer.clearOutlines();
     A.applyViewerState(); emit('filters'); emit('finding');
@@ -102,7 +103,7 @@ function renderLegend() {
   el.hidden = false;
   mount(el,
     h('div.legend-h', icon('legend_toggle'), h('span', lg.title || 'Legend'), h('span.grow'),
-      h('button.icon-btn.sm', { title: 'Clear highlight', on: { click: () => { state.checks.activeFinding = null; state.activeRule = null; state.activeTypes.clear(); state.viewer.colourBy = 'none'; A.applyViewerState(); emit('filters'); emit('finding'); } } }, icon('close'))),
+      h('button.icon-btn.sm', { title: 'Clear highlight', on: { click: () => { A.clearClashFocus(false); state.checks.activeFinding = null; state.activeRule = null; state.activeTypes.clear(); state.viewer.colourBy = 'none'; A.applyViewerState(); emit('filters'); emit('finding'); } } }, icon('close'))),
     h('div.legend-rows', lg.rows.map((r) => {
       const colour = r.sev ? `var(--sev-${r.sev})` : hex(r.colour);
       const viewer = A.getViewer();

@@ -13,7 +13,7 @@ let digest = new Map();
 let signature = null;
 
 export function initReport() {
-  for (const t of ['results', 'models', 'project', 'issues', 'edits', 'presets', 'vps', 'filters']) on(t, () => { if (state.tab === 'report') render(); });
+  for (const t of ['results', 'models', 'project', 'issues', 'edits', 'presets', 'vps', 'filters', 'clash']) on(t, () => { if (state.tab === 'report') render(); });
   on('tab', () => { if (state.tab === 'report') render(); });
 }
 
@@ -143,6 +143,21 @@ function render() {
         h('span.dim.mono', { style: { fontSize: '12px' } }, `Showing ${Math.min(12, shownFails.length)} of ${shownFails.length} blocking items · ${warns.length} review warnings · ${state.edits.length} pending edits.`),
         h('span.grow'),
         h('button.btn.btn-ghost.btn-sm.no-print', { on: { click: () => A.setTab('issues') } }, icon('download'), 'BCF 2.1 package'))),
+
+    // Clash diagnostics (only after a run)
+    state.clash ? (() => {
+      const c = state.clash;
+      const openOnes = c.results.filter((r) => r.status !== 'Approved' && r.status !== 'Resolved');
+      const by = {};
+      for (const r of c.results) by[r.status] = (by[r.status] || 0) + 1;
+      return h('div.rep-card',
+        h('div.rep-sec-h', icon('emergency'), `Clash diagnostics — ${openOnes.length} open of ${c.results.length}`, h('span.tag', { style: openOnes.length ? { color: 'var(--primary)', background: 'var(--sev-warn-bg)' } : null }, `${c.rule} · ${c.tolMM} mm`)),
+        h('div.dim.mono', { style: { fontSize: '12px', marginBottom: '8px' } }, `${c.candidates} candidate pairs checked · ${Object.entries(by).map(([k, v]) => `${k} ${v}`).join(' · ') || 'no clashes'} · run ${new Date(c.at).toLocaleString('en-SG')}`),
+        openOnes.length ? h('div.fail-grid', openOnes.slice(0, 6).map((r) => h('div.fail-card.warn',
+          h('div.h', h('span.code', `CLASH #${r.n}`), h('span.t', `${r.a.type} × ${r.b.type}`), h('span.blk', r.status)),
+          h('div.d', `${r.a.name || r.a.guid} ${r.kind === 'contained' ? 'inside' : 'intersects'} ${r.b.name || r.b.guid} — overlap ${Math.round(r.depth * 1000)} mm`),
+          h('div.f', h('span', `Level: ${r.a.storey || r.b.storey || '—'}`), h('a.no-print', { on: { click: () => A.focusClash(r) } }, 'Inspect in viewer →'))))) : h('div.c-pass', '✓ No open clashes.'));
+    })() : null,
 
     // Section D
     h('div.rep-card.decl-card',

@@ -7,6 +7,8 @@ import { isGfaSpace, spaceKind } from './checks/common.js';
 
 // ---------- geometry ----------
 
+// services, fittings and loose items do not define the building envelope or footprint
+const SERVICES = /IfcRailing|IfcFurnishing|IfcFurniture|IfcFlow|IfcDistribution|IfcPipe|IfcDuct|IfcCable|IfcLight|IfcSanitary|IfcFireSuppression|IfcAirTerminal|IfcValve|IfcPump|IfcFan|IfcSensor|IfcAlarm|IfcWasteTerminal|IfcOutlet|IfcJunction/;
 const NON_BUILDING = new Set(['IfcSite', 'IfcSpace', 'IfcGeographicElement', 'IfcBuilding', 'IfcBuildingStorey', 'IfcProject', 'IfcAnnotation', 'IfcGrid', 'IfcCivilElement']);
 
 // Storey → world-Y of its floor. Uses the elements each storey contains; storeys
@@ -57,7 +59,7 @@ export function buildingBounds(m, { aboveGround = false } = {}) {
   let n = 0;
   const strays = new Set(m.strays || []);
   for (const el of m.elements) {
-    if (NON_BUILDING.has(el.type) || strays.has(el.id)) continue;
+    if (NON_BUILDING.has(el.type) || strays.has(el.id) || SERVICES.test(el.type)) continue;
     const b = m.bounds.get(el.id);
     if (!b || b.max[1] < g) continue;
     for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], b.min[k]); max[k] = Math.max(max[k], b.max[k]); }
@@ -73,7 +75,7 @@ export function footprintArea(m, cell = 0.5) {
   const strays = new Set(m.strays || []);
   for (const el of m.elements) {
     if (NON_BUILDING.has(el.type) || strays.has(el.id)) continue;
-    if (/IfcRailing|IfcFurnishing|IfcFurniture|IfcFlow|IfcDistribution|IfcPipe|IfcDuct|IfcCable|IfcLight|IfcSanitary/.test(el.type)) continue;
+    if (SERVICES.test(el.type)) continue;
     const b = m.bounds.get(el.id);
     if (!b || b.max[1] < g) continue;
     const x0 = Math.floor(b.min[0] / cell), x1 = Math.ceil(b.max[0] / cell);

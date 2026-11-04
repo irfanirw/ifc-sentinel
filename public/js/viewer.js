@@ -101,6 +101,10 @@ export class Viewer {
     this._fragBusy = null;
     this._fragDirty = false;
     this._fragLiveUntil = 0;
+    // Shared datum: every model is placed relative to the first one loaded, so discipline
+    // models of one building line up (each engine centres its own model otherwise).
+    this.datum = null;          // [x, y, z] translation of the first model's own frame
+    this.marker = null;
 
     this.raycaster = new THREE.Raycaster();
     this._bindPointer();
@@ -178,6 +182,7 @@ export class Viewer {
       this.groups.delete(k);
     }
     this.clearOutlines();
+    this.resetDatumIfEmpty();
     this.requestRender();
   }
 
@@ -517,6 +522,87 @@ export class Viewer {
     return null;
   }
 
+  // ---------- datum ----------
+  // `own` is the translation a model's engine applied ([x,y,z]); returns the offset that
+  // moves it into the session frame (zero for the first model).
+  datumShift(own) {
+    if (!own) return [0, 0, 0];
+    if (!this.datum) { this.datum = own.slice(); return [0, 0, 0]; }
+    return [this.datum[0] - own[0], this.datum[1] - own[1], this.datum[2] - own[2]];
+  }
+  resetDatumIfEmpty() { if (!this.groups.size && !this.fragModels.size) this.datum = null; }
+
+  // ---------- triangles (clash detection) ----------
+  // Map k -> Float32Array triangle soup (9 floats / triangle) in scene coordinates.
+  async trianglesOf(keys, onProgress = () => {}) {
+    const out = new Map();
+    const byFrag = new Map();
+    let done = 0;
+    for (const k of keys) {
+      const g = this.groups.get(k);
+      if (g) {
+        let n = 0;
+        for (const m of g.userData.parts) n += m.geometry.index.count;
+        const T = new Float32Array(n * 3);
+        let o = 0;
+        for (const m of g.userData.parts) {
+          const P = m.geometry.attributes.position.array, I = m.geometry.index.array;
+          for (let i = 0; i < I.length; i++) { const v = I[i] * 3; T[o++] = P[v]; T[o++] = P[v + 1]; T[o++] = P[v + 2]; }
+        }
+        out.set(k, T);
+        done++;
+      } else if (this.fragItems.has(k)) {
+        const it = this.fragItems.get(k);
+        if (!byFrag.has(it.key)) byFrag.set(it.key, []);
+        byFrag.get(it.key).push(it.id);
+      }
+    }
+    const v = new THREE.Vector3(), m4 = new THREE.Matrix4();
+    for (const [key, ids] of byFrag) {
+      const fe = this.fragModels.get(key);
+      const world = fe.model.object.matrixWorld;
+      for (let i = 0; i < ids.length; i += 200) {
+        const chunk = ids.slice(i, i + 200);
+        const geoms = await fe.model.getItemsGeometry(chunk);
+        chunk.forEach((id, j) => {
+          const parts = [];
+          for (const mesh of geoms[j] || []) {
+            if (!mesh.positions || !mesh.indices?.length) continue;
+            m4.copy(mesh.transform || new THREE.Matrix4()).premultiply(world);
+            const P = mesh.positions, I = mesh.indices, T = new Float32Array(I.length * 3);
+            for (let t = 0; t < I.length; t++) { v.fromArray(P, I[t] * 3).applyMatrix4(m4); T[t * 3] = v.x; T[t * 3 + 1] = v.y; T[t * 3 + 2] = v.z; }
+            parts.push(T);
+          }
+          const n = parts.reduce((a, p) => a + p.length, 0);
+          const T = new Float32Array(n);
+          let o = 0;
+          for (const p of parts) { T.set(p, o); o += p.length; }
+          out.set(`${key}:${id}`, T);
+        });
+        done += chunk.length;
+        onProgress(done / keys.length);
+      }
+    }
+    onProgress(1);
+    return out;
+  }
+
+  // ---------- marker ----------
+  setMarker(point) {
+    if (this.marker) { this.overlay.remove(this.marker); this.marker.traverse((o) => { o.geometry?.dispose?.(); o.material?.dispose?.(); }); this.marker = null; }
+    if (point) {
+      const g = new THREE.Group();
+      const ring = new THREE.Mesh(new THREE.SphereGeometry(0.18, 20, 14), new THREE.MeshBasicMaterial({ color: 0xff5449, depthTest: false, transparent: true, opacity: 0.95 }));
+      const halo = new THREE.Mesh(new THREE.SphereGeometry(0.45, 20, 14), new THREE.MeshBasicMaterial({ color: 0xff5449, depthTest: false, transparent: true, opacity: 0.22 }));
+      ring.renderOrder = halo.renderOrder = 20;
+      g.add(halo, ring);
+      g.position.fromArray(point);
+      this.marker = g;
+      this.overlay.add(g);
+    }
+    this.requestRender();
+  }
+
   // ---------- Fragments engine ----------
   async _fragments() {
     if (this.fm) return this.fm;
@@ -544,6 +630,11 @@ export class Viewer {
     const bytes = frag.byteLength;
     const model = await fm.load(frag, { modelId: `ifcs-${rec.key}`, camera: this.camera });
     model.getClippingPlanesEvent = () => this.clipPlanes;
+    let own = null;
+    try { const cm = await model.getCoordinationMatrix(); own = [cm.elements[12], cm.elements[13], cm.elements[14]]; } catch {}
+    const shift = this.datumShift(own);
+    model.object.position.fromArray(shift);
+    model.object.updateMatrixWorld(true);
     this.root.add(model.object);
     const ids = await model.getItemsIdsWithGeometry();
     const items = new Map();
@@ -552,10 +643,10 @@ export class Viewer {
       items.set(id, it);
       this.fragItems.set(it.k, it);
     }
-    this.fragModels.set(rec.key, { model, items, bytes });
+    this.fragModels.set(rec.key, { model, items, bytes, shift });
     this.geomBytes += bytes;
     await this._applyFragStyle();
-    return { model, ids };
+    return { model, ids, shift };
   }
 
   _fragCamera() {
@@ -608,13 +699,17 @@ export class Viewer {
     const fe = this.fragModels.get(key);
     const ids = [...fe.items.keys()];
     const bounds = new Map();
-    const world = fe.model.object.matrixWorld;
+    // model-local frame: the summary is cached/bundled, the datum shift is applied by the caller.
+    // getBoxes answers in scene space (it includes model.object's transform), so undo that;
+    // getItemsGeometry transforms are local already.
+    const world = new THREE.Matrix4();
+    const toLocal = fe.model.object.matrixWorld.clone().invert();
     for (let i = 0; i < ids.length; i += 2000) {
       const chunk = ids.slice(i, i + 2000);
       const boxes = await fe.model.getBoxes(chunk);
       chunk.forEach((id, j) => {
         const b = boxes[j];
-        if (b && !b.isEmpty()) { b.applyMatrix4(world); bounds.set(id, { min: b.min.toArray(), max: b.max.toArray() }); }
+        if (b && !b.isEmpty()) { b.applyMatrix4(toLocal); bounds.set(id, { min: b.min.toArray(), max: b.max.toArray() }); }
       });
       onProgress((0.5 * (i + chunk.length)) / ids.length);
     }

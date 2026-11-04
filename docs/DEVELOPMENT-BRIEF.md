@@ -222,10 +222,30 @@ cached reopen **5 s**; check tallies identical to the web-ifc run.
 **Premise that still holds:** Fragments does not lower the peak of the *first* conversion.
 The `.ifcsfrag` bundle is the convert-once path: a capable machine converts, others open the bundle.
 
-**Known limits:** a Fragments model and a web-ifc model in one session are not aligned (each
-engine centres its own model — the web-ifc path already did this per file); raw IFC attributes
-are not shown for Fragments models (the parser is released after indexing); survey outlines are
-element boxes, not edges.
+**Known limits:** raw IFC attributes are not shown for Fragments models (the parser is released
+after indexing); survey outlines are element boxes, not edges. *(Since 2026-11-05 all models share
+one datum — see §5b — so mixed-engine and multi-file sessions do align.)*
+
+**Gotcha:** `model.getBoxes()` answers in scene space (includes `model.object`'s transform);
+`getItemsGeometry()` transforms are model-local. The summary undoes the former.
+
+---
+
+## 5b. Clash Diagnostics — implemented 2026-11-05
+
+| Piece | File | Role |
+|---|---|---|
+| core | `clash/core.js` | rule sets; sort-and-sweep broad phase (overlap > tolerance on every axis); Möller tri–tri narrow phase that treats contact (coplanar, shared edge, touching vertex) as no clash; point-in-mesh for containment; exclusions (spaces, openings, doors/windows in hosts, coverings on substrate, same assembly) |
+| worker | `clash/worker.js` | narrow phase off the main thread |
+| engine | `clash/engine.js` | element pool from `model.bounds`, model scopes for set A / set B, triangles from either engine (`viewer.trianglesOf`), statuses in localStorage per GUID pair |
+| UI | `ui/clash.js` | bottom drawer (workspace shrinks above it), locate (A amber / B blue + marker), BCF issue, CSV; report card |
+| datum | `viewer.datumShift()` | **every model is placed relative to the first one loaded** (web-ifc: coordination-matrix translation; Fragments: `getCoordinationMatrix()`), so discipline models align |
+
+**Verified:** the demo carries 5 planted clashes (pipe through two columns, duct into a column,
+pipe through the facade wall, two crossing pipes) and clear runs (a pipe 300 mm above another, a
+cable tray): the Node test and the browser get exactly those on web-ifc, on Fragments, and
+cross-model (Fragments MEP vs web-ifc structure). The same file loaded through both engines aligns
+with a 0 mm median (worst 41 mm = circle tessellation of tree crowns).
 
 ---
 
@@ -239,7 +259,7 @@ element boxes, not edges.
      instead — do the same for web-ifc models)
    - **2e** clamp the budget to `jsHeapSizeLimit` and unify the ×8 / ×3 constants
    - **2b** geometry on demand (index everything, tessellate only the visible storey — most
-     checks are metadata-only)
+     checks are metadata-only; note clash detection does need triangles)
    - **2c** `CIRCLE_SEGMENTS: 16 → 8` for large files
    - **2d** skip `IfcSpace` tessellation unless requested
 3. **Device-aware budget** — `isMobile ? 400 : 4096`; the 4096 MB budget is meaningless on

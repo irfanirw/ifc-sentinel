@@ -83,6 +83,16 @@ export async function loadBuffer(name, buffer, { file = null } = {}) {
   model.key = key;
   model.engine = 'web-ifc';
   model.sourceFile = file;
+  // place into the session datum (the worker centred this model on its own)
+  const cm = raw.coordinationMatrix;
+  const shift = viewer.datumShift(cm ? [cm[12], cm[13], cm[14]] : null);
+  model.shift = shift;
+  if (shift.some((v) => v !== 0)) {
+    for (const batch of pendingGeometry) for (const it of batch) {
+      for (let a = 0; a < 3; a++) { it.min[a] += shift[a]; it.max[a] += shift[a]; }
+      for (const p of it.parts) for (let i = 0; i < p.pos.length; i += 3) { p.pos[i] += shift[0]; p.pos[i + 1] += shift[1]; p.pos[i + 2] += shift[2]; }
+    }
+  }
   for (const batch of pendingGeometry) {
     for (const it of batch) ingestGeometry(model, it);
     viewer.addGeometry(model, batch);
@@ -177,14 +187,17 @@ async function mountFragments(meta, frag, { key, file, fromCache = false, t0, bu
   model.fromCache = fromCache;
   model.bundleName = bundleName;
   model.fragSize = frag.byteLength;
-  await viewer.addFragments(model, frag);
+  const { shift } = await viewer.addFragments(model, frag);
+  model.shift = shift;
   let summary = meta.summary;
   if (!summary) {
     const spaces = (model.byType.get('IfcSpace') || []).map((s) => s.id);
     const s = await viewer.summariseFragments(key, spaces, (p) => emit('loading', { title, pct: 88 + Math.round(p * 11), msg: '3/3 Summarising element bounds and space areas…' }));
     summary = { bounds: toArr(s.bounds), geomArea: toArr(s.geomArea), frame: 'fragments' };
   }
-  for (const [id, b] of summary.bounds) model.bounds.set(id, b);
+  // the summary is in the model's own frame; move it into the session datum
+  const mv = (p) => [p[0] + shift[0], p[1] + shift[1], p[2] + shift[2]];
+  for (const [id, b] of summary.bounds) model.bounds.set(id, { min: mv(b.min), max: mv(b.max) });
   for (const [id, g] of summary.geomArea) model.geomArea.set(id, g);
   model.stats = { ...model.stats, meshCount: viewer.fragModels.get(key)?.items.size ?? 0, triCount: null, totalMs: Math.round(performance.now() - t0), convertMs: meta.convertMs };
   model.bundleMeta = { ...meta, summary };
@@ -229,6 +242,8 @@ export async function removeModel(key) {
   state.edits = state.edits.filter((e) => e.key !== key);
   state.checks.results.clear();
   state.checks.activeFinding = null;
+  state.clash = null;
+  clearClashFocus(false);
   call('close', { key }).catch(() => {});
   emit('models'); emit('results'); emit('selection'); emit('edits');
   applyViewerState();
@@ -328,7 +343,14 @@ export function applyViewerState() {
   const legend = { title: null, rows: [], sub: null };
   let colour = null, isolate = null;
   const af = state.checks.activeFinding;
-  if (af) {
+  const cf = state.clashFocus;
+  if (cf) {
+    colour = new Map([[cf.a.k, 0xffb779], [cf.b.k, 0x80cfff]]);
+    legend.title = `Clash #${cf.n}`;
+    legend.rows.push({ colour: 0xffb779, label: `A · ${cf.a.type} ${cf.a.name}`.trim(), n: 1, keys: [cf.a.k] });
+    legend.rows.push({ colour: 0x80cfff, label: `B · ${cf.b.type} ${cf.b.name}`.trim(), n: 1, keys: [cf.b.k] });
+    legend.sub = `${cf.kind === 'contained' ? 'one inside the other' : 'hard clash'} · overlap ${Math.round(cf.depth * 1000)} mm`;
+  } else if (af) {
     const res = state.checks.results.get(af.checkId);
     const f = res?.findings[af.index];
     if (f) {
@@ -379,12 +401,44 @@ export function applyViewerState() {
 }
 
 export function focusFinding(checkId, index, { fly = true, switchTab = false } = {}) {
+  clearClashFocus(false);
   state.checks.activeFinding = checkId == null ? null : { checkId, index };
   applyViewerState();
   emit('finding');
   const f = checkId != null ? state.checks.results.get(checkId)?.findings[index] : null;
   if (switchTab) setTab('takeoff');
   if (fly && f?.elements.length) requestAnimationFrame(() => viewer.fit(f.elements.map((e) => e.k)));
+}
+
+// ---- clash diagnostics ----
+export function focusClash(r) {
+  state.checks.activeFinding = null;
+  state.clashFocus = r;
+  setTab('takeoff');
+  applyViewerState();
+  viewer.setMarker(r.point);
+  requestAnimationFrame(() => viewer.fit([r.a.k, r.b.k]));
+  emit('clash');
+}
+
+export function clearClashFocus(restyle = true) {
+  if (!state.clashFocus) return;
+  state.clashFocus = null;
+  viewer?.setMarker(null);
+  if (restyle) applyViewerState();
+  emit('clash');
+}
+
+export function issueFromClash(r) {
+  focusClash(r);
+  const mm = Math.round(r.depth * 1000);
+  return newIssue({
+    title: `Clash #${r.n}: ${r.a.type} × ${r.b.type}`,
+    description: `${r.a.type} ${r.a.name} (${r.a.guid}) ${r.kind === 'contained' ? 'lies inside' : 'intersects'} ${r.b.type} ${r.b.name} (${r.b.guid}) — overlap ${mm} mm${r.a.storey || r.b.storey ? ` on ${r.a.storey || r.b.storey}` : ''}.`,
+    priority: mm >= 50 ? 'High' : 'Medium',
+    components: [r.a.guid, r.b.guid].filter(Boolean),
+    comments: [{ guid: uuid(), author: 'IFC Sentinel', role: 'SYSTEM BOT', date: new Date().toISOString(), text: `Clash diagnostics (${state.clash?.rule || 'clash test'}, ${state.clash?.tolMM ?? '?'} mm tolerance) found ${r.kind === 'contained' ? 'one element inside the other' : 'intersecting geometry'}, overlap ≈ ${mm} mm.` }],
+  });
 }
 
 export function setTab(tab) {

@@ -17,7 +17,9 @@ export function buildNodeWorker() {
 }
 
 // Parse an IFC file with the worker code and return { model, messages }.
-export async function parseIfc(file) {
+// { triangles: true } also returns model.tris: Map(id -> Float32Array triangle soup), as the
+// viewer would hand to clash detection.
+export async function parseIfc(file, { triangles = false } = {}) {
   buildNodeWorker();
   const msgs = [];
   globalThis.self = { postMessage: (m) => msgs.push(m) };
@@ -29,7 +31,17 @@ export async function parseIfc(file) {
   if (!done.ok) throw new Error(done.error);
   const model = buildModel(done.result);
   model.key = 'k1';
-  for (const g of msgs.filter((x) => x.geometry)) for (const it of g.geometry) ingestGeometry(model, it);
+  if (triangles) model.tris = new Map();
+  for (const g of msgs.filter((x) => x.geometry)) for (const it of g.geometry) {
+    ingestGeometry(model, it);
+    if (triangles) {
+      const n = it.parts.reduce((a, p) => a + p.idx.length * 3, 0);
+      const T = new Float32Array(n);
+      let o = 0;
+      for (const p of it.parts) for (let i = 0; i < p.idx.length; i++) { const v = p.idx[i] * 3; T[o++] = p.pos[v]; T[o++] = p.pos[v + 1]; T[o++] = p.pos[v + 2]; }
+      model.tris.set(it.id, T);
+    }
+  }
   findStrays(model);
   return model;
 }
