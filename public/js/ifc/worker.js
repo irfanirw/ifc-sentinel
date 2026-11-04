@@ -173,15 +173,28 @@ function readPset(modelID, psid, units, cache) {
 const SPATIAL = [W.IFCPROJECT, W.IFCSITE, W.IFCBUILDING, W.IFCBUILDINGSTOREY, W.IFCSPACE];
 const SKIP_TYPES = new Set(['IfcOpeningElement', 'IfcVirtualElement']);
 
-async function open({ key, name, buffer }, progress, reqId) {
+// geometry: false  → index only (properties, spatial tree, units, georef). Used by the
+//   Fragments path, where geometry comes from the .frag instead. The model is closed
+//   afterwards and its bytes are not retained; export re-reads the source File.
+// file: File       → read through a callback (FileReaderSync) instead of a whole buffer.
+async function open({ key, name, buffer, file, geometry = true }, progress, reqId) {
   const t0 = performance.now();
-  const bytes = new Uint8Array(buffer);
   progress({ stage: 'parse', pct: 2, msg: 'Reading STEP file…' });
-  const modelID = api.OpenModel(bytes, { COORDINATE_TO_ORIGIN: true, CIRCLE_SEGMENTS: 16 });
+  let bytes = null, size, modelID;
+  const settings = { COORDINATE_TO_ORIGIN: true, CIRCLE_SEGMENTS: 16 };
+  if (file) {
+    const reader = new FileReaderSync();
+    size = file.size;
+    modelID = api.OpenModelFromCallback((offset, len) => new Uint8Array(reader.readAsArrayBuffer(file.slice(offset, offset + len))), settings);
+  } else {
+    bytes = new Uint8Array(buffer);
+    size = bytes.byteLength;
+    modelID = api.OpenModel(bytes, settings);
+  }
   if (modelID < 0) throw new Error('web-ifc could not open this file (is it a valid IFC STEP file?)');
   const schema = api.GetModelSchema(modelID);
   const units = readUnits(modelID);
-  models.set(key, { modelID, bytes, units });
+  models.set(key, { modelID, bytes: geometry ? bytes : null, units, open: true });
   const tParse = performance.now();
 
   // ---- header / project ----
@@ -402,22 +415,30 @@ async function open({ key, name, buffer }, progress, reqId) {
       progress({ stage: 'geometry', pct: 32 + Math.round(63 * (index + 1) / Math.max(total, 1)), msg: `Geometry ${index + 1}/${total} elements · ${(triCount / 1000).toFixed(0)}k triangles` });
     }
   };
-  api.StreamAllMeshes(modelID, onMesh);
-  // StreamAllMeshes skips IfcSpace by design; spaces are needed for areas, plan and checks.
-  try { api.StreamAllMeshesWithTypes(modelID, [W.IFCSPACE], onMesh); } catch (err) { console.warn('space geometry', err); }
-  flush();
+  if (geometry) {
+    api.StreamAllMeshes(modelID, onMesh);
+    // StreamAllMeshes skips IfcSpace by design; spaces are needed for areas, plan and checks.
+    try { api.StreamAllMeshesWithTypes(modelID, [W.IFCSPACE], onMesh); } catch (err) { console.warn('space geometry', err); }
+    flush();
+  }
 
-  const coordinationMatrix = api.GetCoordinationMatrix(modelID);
+  const coordinationMatrix = geometry ? api.GetCoordinationMatrix(modelID) : null;
   const propsArr = [];
   for (const [eid, m] of props) propsArr.push([eid, m]);
 
+  const lineCount = (() => { try { return api.GetAllLines(modelID).size(); } catch { return null; } })();
+  if (!geometry) {
+    // index-only: free web-ifc's model now; the File is re-read if an export needs it
+    try { api.CloseModel(modelID); } catch {}
+    models.set(key, { modelID: null, bytes: null, units, open: false });
+  }
   const result = {
-    key, name, size: bytes.byteLength, schema, units, application, fileDate,
+    key, name, size, schema, units, application, fileDate,
     project: proj ? { id: projId, guid: val(proj.GlobalId), name: val(proj.Name), longName: val(proj.LongName), phase: val(proj.Phase), desc: val(proj.Description) } : null,
     elements, props: propsArr, geo, coordinationMatrix,
     stats: {
       parseMs: Math.round(tParse - t0), totalMs: Math.round(performance.now() - t0),
-      meshCount, triCount: Math.round(triCount), lineCount: (() => { try { return api.GetAllLines(modelID).size(); } catch { return null; } })(),
+      meshCount, triCount: Math.round(triCount), lineCount,
       psetCount: psetCache.size,
     },
     bbox,
@@ -428,7 +449,7 @@ async function open({ key, name, buffer }, progress, reqId) {
 
 function line({ key, id }) {
   const m = models.get(key);
-  if (!m) throw new Error('model not open');
+  if (!m || !m.open) return { _unavailable: 'Raw IFC attributes are not kept for Fragments models (the IFC parser is released after indexing).' };
   const l = safeLine(m.modelID, id);
   if (!l) return null;
   const out = { _class: l.constructor?.name };
@@ -466,10 +487,16 @@ function unscale(value, vt, units) {
   return k === 'L' ? n / units.length : k === 'A' ? n / units.area : n / units.volume;
 }
 
-function exportWithEdits({ key, edits, filename }) {
-  const m = models.get(key);
+function exportWithEdits({ key, edits, filename, file, units: fallbackUnits }) {
+  // models opened from a Fragments bundle were never parsed here; their units travel with the call
+  const m = models.get(key) || (fallbackUnits ? { bytes: null, units: fallbackUnits } : null);
   if (!m) throw new Error('model not open');
-  const mid = api.OpenModel(m.bytes, { COORDINATE_TO_ORIGIN: false });
+  let src = m.bytes;
+  if (!src) {
+    if (!file) throw new Error('the source IFC is not available — open the .ifc (not only a Fragments bundle) to export');
+    src = new Uint8Array(new FileReaderSync().readAsArrayBuffer(file));
+  }
+  const mid = api.OpenModel(src, { COORDINATE_TO_ORIGIN: false });
   const units = m.units;
   const ownerHist = ids(mid, W.IFCOWNERHISTORY)[0];
   const report = { applied: 0, created: 0, psetsCreated: 0, errors: [] };

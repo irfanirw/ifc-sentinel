@@ -6,7 +6,8 @@ Hermes VPS over Tailscale only. Built from *Build Spec — IFC Sentinel (VPS)* a
 
 **Open:** <http://100.120.4.71:8790/> (tailnet only) · demo: <http://100.120.4.71:8790/?demo>
 
-The browser does all the IFC work (web-ifc WASM in a Web Worker + three.js). The VPS
+The browser does all the IFC work (web-ifc WASM in a Web Worker + three.js; large models
+through That Open Fragments — see below). The VPS
 only serves static files plus a thin API: a git-backed project store, the shared value
 presets and read-only share links. Models never leave the device.
 
@@ -35,6 +36,21 @@ Tailscale ACLs before sharing the tailnet.
 `~/ifc-sentinel-store` is a git repo: `projects/*.json`, `shares/*.json`,
 `presets/value-presets.json`. Every save is a commit (`git log` = project history).
 
+## Fragments engine (large models)
+
+IFCs at or above **40 MB** (Settings → *Fragments engine from*) — or any file via
+**Add ▾ → Open with Fragments engine** — open through That Open Fragments:
+
+1. properties are indexed by the web-ifc worker **without geometry** (the parser is released after);
+2. geometry is converted to `.frag` in a separate worker (terminated afterwards);
+3. Fragments draws it; element bounds and space areas are summarised from it, so all checks,
+   takeoff, issues and the report work unchanged.
+
+The result is cached in the browser (IndexedDB, 2 GB LRU — *Add ▾ → Fragments cache*) so the
+same file reopens without converting, and **Add ▾ → Save as Fragments bundle** writes a
+`.ifcsfrag` that opens later without the IFC (drag it in, or *Open Fragments bundle*). Exporting
+edited IFC needs the source `.ifc` in the session.
+
 ## Layout
 
 ```
@@ -51,6 +67,7 @@ public/js/metrics.js           takeoff metrics (GFA/SGFA/quantum/parking/refuse/
 public/js/model-id.js          content identity (256 smallest GUID hashes)
 public/js/project.js           project file format v1 + migration
 public/js/bcf/                 BCF 2.1 export / 2.1+3.0 import, zip
+public/js/frag/                Fragments: converter worker, IndexedDB cache, .ifcsfrag bundles
 public/js/checks/manifest.js   the hardcoded Singapore rule set (Design 75 / Construction 158)
 public/js/checks/registry.js   static MANIFEST + lazy load()
 public/js/checks/runner.js     sequential runner, progress, abort
@@ -88,5 +105,6 @@ terminal is live (`` ` `` key); **Q3** the HUD strip stays on phones and scrolls
 - Plain HTTP on the tailnet is not a "secure context", so `crypto.randomUUID`, `crypto.subtle`
   and the async clipboard are polyfilled (`js/util/compat.js`). No service worker / offline mode.
 - The web-ifc legacy trio (`web-ifc-three`) was not used: the worker streams meshes from
-  web-ifc directly (finer control over per-element colouring and spaces). three is pinned to
-  0.158.0 as in the spec; web-ifc is 0.0.77 (the spec's 0.0.36 predates IFC4.3 support).
+  web-ifc directly (finer control over per-element colouring and spaces). three is 0.182.0
+  (required by `@thatopen/fragments` 3.4.7); web-ifc is 0.0.77 (the spec's 0.0.36 predates
+  IFC4.3 support).

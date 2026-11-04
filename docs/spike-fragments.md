@@ -1,6 +1,10 @@
 # Spike — `@thatopen/fragments` for large models
 
-**Status: investigated, not implemented.** Findings below; decision pending.
+**Status: implemented (desktop) on 2026-11-04** — see `docs/DEVELOPMENT-BRIEF.md` §5 for the
+as-built design and measurements. Kept as the original investigation. Two corrections:
+`fragments/dist/index.mjs` is *not* self-contained (it imports bare `three`, `web-ifc` and three's
+line addons — the worker gets a rewritten copy), and the cache is IndexedDB, not OPFS (OPFS needs
+a secure context, which the plain-HTTP private edition is not).
 
 ## What Fragments would buy us
 Convert IFC geometry **once** into a compact binary (`.frag`), then load that instead of
@@ -73,5 +77,6 @@ copy of three would be a real problem for `instanceof` checks.)
 
 Stage 2 is the highest value per unit of risk and should come before Stage 3.
 
-## Not done
-No code changed. The app remains on three 0.158.0 with the existing web-ifc worker path.
+## Outcome
+Implemented: three 0.182.0, vendored fragments 3.4.7, dual load path with a size threshold,
+background conversion, IndexedDB cache and `.ifcsfrag` bundles (stages 1–3 together).

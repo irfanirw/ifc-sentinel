@@ -104,7 +104,7 @@ function render() {
           h('div.hashbox', h('div.k', 'Project GUID'), h('div', m.project?.guid || '—')),
           h('div.hashbox', h('div.k', 'IFC schema release'), h('div', `${m.schema}`)),
           h('div.hashbox', h('div.k', 'File integrity check'), h('div', { class: m.projectMatch && m.projectMatch.verdict === 'different' ? 'c-fail' : 'c-pass' }, m.projectMatch ? `● ${m.projectMatch.verdict} (${(m.projectMatch.similarity * 100).toFixed(0)}% sketch)` : '● Zero drift confirmed')),
-          h('div.hashbox', h('div.k', 'WASM engine'), h('div', 'web-ifc 0.0.77 (single-thread)'))),
+          h('div.hashbox', h('div.k', 'WASM engine'), h('div', m.engine === 'fragments' ? 'web-ifc 0.0.77 + Fragments 3.4.7' : 'web-ifc 0.0.77 (single-thread)'))),
         h('div.hashbox', { style: { display: 'flex', justifyContent: 'space-between' } }, h('div', h('div.k', 'Parsed entity count'), h('div', `${m.elements.length.toLocaleString()} elements · ${(m.stats.lineCount || 0).toLocaleString()} STEP lines`)), h('div', { style: { textAlign: 'right' } }, h('div.k', 'Client parse time'), h('div', { style: { color: 'var(--secondary)' } }, `${(m.stats.totalMs / 1000).toFixed(2)} seconds`))),
         h('div.hashbox',
           h('div', { style: { display: 'flex', justifyContent: 'space-between' } }, h('span', { style: { color: 'var(--on)' } }, icon('storage'), ' Hermes VPS project store (§4.10)'), h('span', { style: { color: 'var(--secondary)' } }, `branch: main@${state.vps.info?.host || location.hostname}`)),

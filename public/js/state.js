@@ -44,6 +44,9 @@ export const state = {
   presetId: lsGet('ifcs.preset', null),
   vps: { ok: null, info: null },
   memory: { usedMB: 0, budgetMB: lsGet('ifcs.budget', 2048) },
+  // Fragments engine: IFCs at or above thresholdMB open through That Open Fragments
+  // (-1 = never automatically). Converted models are cached in IndexedDB up to cacheMB.
+  frag: { thresholdMB: 40, cacheMB: 2048, cache: true, ...lsGet('ifcs.frag', {}) },
   share: null,           // read-only shared run being viewed
 };
 
@@ -54,6 +57,7 @@ export function persist(what) {
   if (what === 'author') lsSet('ifcs.author', state.author);
   if (what === 'project') lsSet('ifcs.project', state.project);
   if (what === 'preset') lsSet('ifcs.preset', state.presetId);
+  if (what === 'frag') lsSet('ifcs.frag', state.frag);
 }
 
 export const activeModel = () => state.models.find((m) => m.key === state.activeKey) || state.models[0] || null;

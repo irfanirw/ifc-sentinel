@@ -152,9 +152,9 @@ function renderFoot() {
     icon('deployed_code'), h('b', m.name),
     h('span', '·'), h('span.ok', icon('verified'), ' 256 GUID hash sketch'),
     h('span', '·'), h('span', `${m.schema}`),
-    h('span', '·'), h('span', `${m.elements.length.toLocaleString()} entities · ${(tris / 1000).toFixed(0)}k tris`),
+    h('span', '·'), h('span', `${m.elements.length.toLocaleString()} entities · ${m.engine === 'fragments' ? `Fragments${m.fromCache ? ' (cached)' : m.bundleName ? ' (bundle)' : ''}` : `${(tris / 1000).toFixed(0)}k tris`}`),
     state.models.length > 1 ? h('span', `· +${state.models.length - 1} more`) : null,
-    h('span.grow'), h('span', 'WebGL 2.0'));
+    h('span.grow'), h('span', state.models.some((x) => x.engine === 'fragments') ? 'Fragments · WebGL 2.0' : 'WebGL 2.0'));
 }
 
 export function renderHud() {
@@ -173,7 +173,7 @@ export function renderHud() {
   mount(cp,
     h('b', '⚖ SINGAPORE STATUTORY AUTOMATED GATEWAY'), h('span.sep', '·'),
     h('span', `Target schema: IFC4 / IFC-SG`), h('span.sep', '·'),
-    h('span.ok', h('span.dot'), `Client-side WASM engine (web-ifc 0.0.77) ${state.models.length ? 'active' : 'idle'}`), h('span.sep', '·'),
+    h('span.ok', h('span.dot'), `Client-side WASM engine (web-ifc 0.0.77${state.models.some((x) => x.engine === 'fragments') ? ' + Fragments 3.4.7' : ''}) ${state.models.length ? 'active' : 'idle'}`), h('span.sep', '·'),
     h('span', 'Preset: ', h('span.sec', p ? `${p.id}.json` : '—')),
     h('span.hud-right', h('span', state.filters.gateway === 'construction' ? 'Construction Gateway · 158 rules' : 'Design Gateway · 75 rules')));
 }

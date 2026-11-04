@@ -24,8 +24,10 @@ order. This file is the short version — the rules that must never be broken.
 6. **API clients must check `content-type`, not just `r.ok`.** Cloudflare Pages serves
    `index.html` with **status 200** for unknown paths.
 7. **Never `git add -f` an `.ifc`.** Only the 565 KB demo sample is tracked.
-8. **`three` is pinned at 0.158.0 deliberately.** `@thatopen/fragments` needs `>=0.182`, so
-   Fragments work forces a bump — don't do it silently. See `docs/spike-fragments.md`.
+8. **`three` 0.182.0 and `@thatopen/fragments` 3.4.7 are pinned together — never bump either
+   silently.** `scripts/vendor.js` patches the fragments importer and rewrites a worker-side
+   copy's imports (importmaps don't reach workers); it throws if the patch point moves.
+   See the Fragments section of `docs/DEVELOPMENT-BRIEF.md`.
 9. **Commit before claiming anything is done.**
 
 ## Commands
@@ -57,7 +59,7 @@ types (`IfcColumn(108)`, `IfcSpace(107)`, …). The console must be empty.
 ## Docs
 
 - `docs/DEVELOPMENT-BRIEF.md` — the working brief. **Read this first.**
-- `docs/spike-fragments.md` — Fragments feasibility, version matrix, staging plan
+- `docs/spike-fragments.md` — the original Fragments feasibility spike (now implemented; see the brief §5)
 - `DEPLOY.md` — Cloudflare Pages setup, the update loop, rollback
 
 The PRD, Build Spec and UI Design Reference are **not** in this repo — they live in the

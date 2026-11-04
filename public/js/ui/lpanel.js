@@ -218,11 +218,21 @@ function renderIssues() {
 
 // ---------------------------------------------------------------- Quantum takeoff dock
 
+// Metrics only change with the models, their edits or the preset — not with check
+// progress, which re-renders this panel on every tick (costly on large models).
+let metCache = { key: null, met: null };
+function currentMetrics() {
+  const p = preset();
+  const key = JSON.stringify([state.models.map((m) => m.key), state.edits.map((e) => [e.key, e.elementId, e.pset, e.prop, e.value]), p]);
+  if (metCache.key !== key) metCache = { key, met: computeMetrics(state.models, p) };
+  return metCache.met;
+}
+
 function renderDock() {
   const dock = $('#takeoff-dock');
   if (!state.models.length) { dock.hidden = true; return; }
   dock.hidden = false;
-  const met = computeMetrics(state.models, preset());
+  const met = currentMetrics();
   state.metrics = met;
   const sg = met.gfaSpaces.length > 0;
   const cards = sg ? [met.gfa, met.sgfa] : [met.nfa, met.coverage];

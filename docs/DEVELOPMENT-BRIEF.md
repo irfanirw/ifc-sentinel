@@ -54,11 +54,11 @@ deployment cheap, private (models never leave the device) and safe.
 
 | | |
 |---|---|
-| Deps | `three@0.158.0`, `web-ifc@0.0.77`, Inter / JetBrains Mono / Material Symbols fonts |
+| Deps | `three@0.182.0`, `web-ifc@0.0.77`, `@thatopen/fragments@3.4.7`, Inter / JetBrains Mono / Material Symbols fonts |
 | Module loading | `<script type="importmap">` + native ES modules — **no bundler** |
-| Own modules | 36 files under `public/js/` |
-| Vendoring | `scripts/vendor.js` copies 13 files from `node_modules` → `public/vendor/` |
-| Parsing | web-ifc WASM in a module worker |
+| Own modules | 39 files under `public/js/` |
+| Vendoring | `scripts/vendor.js` copies/rewrites 27 files from `node_modules` → `public/vendor/` (incl. a worker-side Fragments copy, §5) |
+| Parsing | web-ifc WASM in a module worker; large models via the Fragments engine (§5) |
 | `SharedArrayBuffer` | **not used** → **no COOP/COEP headers needed** (do not add them) |
 | Storage | git-backed store on the VPS (private) · nothing on the public build |
 
@@ -112,8 +112,10 @@ preferences.
    paths with `index.html` **and status 200**, so a bare `r.json()` dies with
    `Unexpected token '<'`. API clients must **check `content-type`**, not just `r.ok`, and
    surface a human sentence.
-9. **`three` is pinned at 0.158.0 deliberately.** `@thatopen/fragments` needs `>=0.182`, so
-   any Fragments work forces a bump — do not change it silently. See §5.
+9. **`three` is pinned at 0.182.0 and `@thatopen/fragments` at 3.4.7 — move them together, never
+   silently.** Fragments needs `three >=0.182`. `scripts/vendor.js` patches the fragments importer
+   (a Map lookup for a quadratic `indexOf`) and **throws if the patch point is missing** — on a
+   version bump, re-check the patch and the worker-side import rewrite (§5).
 
 ---
 
@@ -179,55 +181,49 @@ inline importmap — plus `'wasm-unsafe-eval'`. `.wasm` serves as `application/w
 
 ---
 
-## 5. Fragments — findings and the corrected premise
+## 5. Fragments engine — implemented (desktop), 2026-11-04
 
-Investigated, **not implemented**. Full write-up: `docs/spike-fragments.md` in the repo.
+Large IFCs open through **That Open Fragments** instead of direct web-ifc tessellation. Scope is
+**desktop only** — the app is designed for desktop; the phone OOM case is out of scope.
 
-**The premise most people start from is wrong:**
+**What it is (all client-side, nothing moved to the server):**
 
-> Fragments does **not** lower the peak memory of the **first** conversion. Converting still
-> parses the whole IFC and tessellates it — the same peak that OOMs an iPhone. Fragments
-> moves the *steady-state* cost (fast reopens, lower resident render memory), not the peak.
-
-The reference implementation (`samuelooi.github.io/rsp-cx-radar`) concedes this in its own
-design: a **size threshold**, conversion in a **background worker**, an **OPFS** cache, and —
-critically — an **export path** so a capable machine converts once and the phone only ever
-loads the result. **That export path is the real fix, not loader integration.**
-
-**It is a subsystem, not a loader swap:**
-
-| Piece | Role |
-|---|---|
-| `frag/store.js` (~10 KB) | orchestration, OPFS cache (2 GB LRU), bundle encode/decode |
-| `frag/convert-worker.js` | conversion off the main thread |
-| bundle format | `"RSPFRAG1" \| uint32 LE \| gzipped JSON metadata \| .frag bytes` |
-| **property index** | **separate** from the `.frag` — `INDEX_VERSION` + `rulesetSignature()` |
-| dual load path | small IFCs → current path; large/saved → `viewer.loadFragments()` |
-| constraint | editing needs the original IFC; a `.rspfrag` does not carry it |
-
-The separate property index is the crux: **the compliance checks run on properties**, and
-those are cheaper to re-index from the IFC than to keep resident.
-
-### Version matrix
-| Package | Requires | We have |
+| Piece | File | Role |
 |---|---|---|
-| `@thatopen/fragments@3.4.7` (Radar) | `three >=0.182.0`, `web-ifc >=0.0.77` | three **0.158.0** ✗ |
-| `@thatopen/fragments@3.3.0` | `three >=0.175` | ✗ |
-| `@thatopen/fragments@2.4.0` | **`three ^0.160.1`** | closest fit (+2 minors) |
+| engine choice | `actions.js` `engineFor()` | IFC ≥ **40 MB** (Settings) → Fragments; Add ▾ → *Open with Fragments engine* forces it |
+| property index | `ifc/worker.js` `open({ geometry: false, file })` | same index as the web-ifc path, read from the `File` by callback, **no geometry, model closed and bytes not retained** afterwards |
+| conversion | `frag/convert-worker.js` + `frag/convert.js` | `IfcImporter` in its **own** worker, file streamed by callback, worker terminated afterwards (web-ifc never shrinks its heap); `doubleSidedMaterials` on |
+| rendering | `viewer.js` `addFragments()` | FragmentsModels; every element styled through the same `_desired()` decision as the web-ifc groups (colour, ghost, plan styles, isolate, select) via `highlight` / `setVisible` |
+| summary | `viewer.js` `summariseFragments()` | per-element boxes (`getBoxes`) + space floor areas from space triangles → `model.bounds` / `geomArea`, so the checks run unchanged |
+| picking / cut | `viewer.js` `pickAsync()` | Fragments `raycast` merged with the web-ifc raycaster; clipping is now global (`renderer.clippingPlanes`) |
+| plan / section | `viewer.js` `_refreshFragSections()` | Fragments draws front faces only, so cut walls vanish — its `getSection()` edges are drawn instead |
+| cache | `frag/store.js` | **IndexedDB** (OPFS needs a secure context; the private edition is plain HTTP), LRU, 2 GB cap, key = name + size + mtime + head/tail hash + `INDEX_VERSION` |
+| bundle | `.ifcsfrag` | `"IFCSFRG1" \| uint32 LE \| gzip(JSON: index + summary) \| .frag`; opens **without the IFC** |
+| export | `ifc/worker.js` `exportWithEdits({ file })` | re-reads the source `File`; a bundle-only model cannot export edits (says so) |
 
-Good news: `fragments@3.4.7/dist/index.mjs` is **1.34 MB fully self-contained** — zero bare
-specifier imports, `pako`/`earcut`/`lru-cache`/`flatbuffers` inlined, no dynamic imports. So
-it needs **no bundler** — one more line in `scripts/vendor.js`. (Verify whether three is
-inlined too; a second copy of three would break `instanceof` checks.)
+**Verified:** on the demo, all **158 checks give identical findings** on both engines (0
+finding-level differences); pick, section cut, plan, edit → export, bundle round trip and cache
+reopen pass under the public CSP. `AdvancedProject.ifc` (44 MB) opens in **31 s** on the VPS
+(2 cores, software GL) with a page heap of **48 MB** (web-ifc path: 286 MB); `.frag` is 3.3 MB;
+cached reopen **5 s**; check tallies identical to the web-ifc run.
 
-### Recommended staging
-1. **Stage 2 first — offline conversion, off the critical path.** A separate tool/route that
-   converts IFC → `.frag` + index and downloads it. **No change to the existing load path.**
-   Highest value, lowest risk, and it is the piece that actually fixes the phone.
-2. **Stage 1 — de-risk the matrix.** Bump three, vendor the bundle, prove the app is
-   unchanged on the demo model.
-3. **Stage 3 — dual load path** + OPFS + threshold in the viewer. Last: riskiest, and it
-   depends on 1 and 2 existing.
+**Corrections to the earlier spike:**
+- `fragments/dist/index.mjs` is **not** self-contained: it imports bare `three`, `web-ifc` and
+  `three/examples/jsm/lines/*`. On the page the importmap resolves them; **importmaps do not
+  reach workers**, so `vendor.js` writes `vendor/fragments/worker-side/` with those imports
+  rewritten to relative vendor paths. The Fragments *worker* (`Worker/worker.mjs`) is
+  self-contained.
+- three 0.182 ships as `three.module.min.js` **+** `three.core.min.js` — both are vendored.
+- `FragmentsModels.load()` takes ownership of (detaches) the buffer — copy first if you need it.
+- Local ids **are** IFC express ids, so our index keys carry over unchanged.
+
+**Premise that still holds:** Fragments does not lower the peak of the *first* conversion.
+The `.ifcsfrag` bundle is the convert-once path: a capable machine converts, others open the bundle.
+
+**Known limits:** a Fragments model and a web-ifc model in one session are not aligned (each
+engine centres its own model — the web-ifc path already did this per file); raw IFC attributes
+are not shown for Fragments models (the parser is released after indexing); survey outlines are
+element boxes, not edges.
 
 ---
 
@@ -235,20 +231,19 @@ inlined too; a second copy of three would break `instanceof` checks.)
 
 1. **Subset the Material Symbols font** — 3.4 MB → tens of KB. Cheapest large win; same file
    also bloats Seequence.
-2. **Fragments Stage 2** — the offline converter (§5).
-3. **Memory fixes**, in order of ratio to effort:
-   - **2a** drop the retained source buffer (`public/js/ifc/worker.js:184` keeps
-     `{modelID, bytes, units}` for the export-edited-IFC path at `:472`; ~296 MB held
-     permanently — make it lazy above a threshold)
+2. **Memory fixes**, in order of ratio to effort:
+   - **2a** drop the retained source buffer on the **web-ifc** path (the worker keeps
+     `{modelID, bytes, units}` for export; the Fragments path already re-reads the `File`
+     instead — do the same for web-ifc models)
    - **2e** clamp the budget to `jsHeapSizeLimit` and unify the ×8 / ×3 constants
    - **2b** geometry on demand (index everything, tessellate only the visible storey — most
      checks are metadata-only)
    - **2c** `CIRCLE_SEGMENTS: 16 → 8` for large files
    - **2d** skip `IfcSpace` tessellation unless requested
-4. **Device-aware budget** — `isMobile ? 400 : 4096`; the 2048 MB budget is meaningless on
+3. **Device-aware budget** — `isMobile ? 400 : 4096`; the 2048 MB budget is meaningless on
    iOS, and the app should warn by device, not by file size alone.
-5. **Add the missing documents** (§7).
-6. **Auth** — only if the project store is ever meant to be public. It is a write endpoint
+4. **Add the missing documents** (§7).
+5. **Auth** — only if the project store is ever meant to be public. It is a write endpoint
    with none today, so it cannot be exposed as-is.
 
 ---
@@ -289,10 +284,11 @@ Same code lineage (shared module names: `bcf/`, `checks/`, `geo/`, `ifc-edit/`, 
 | Caching control | fixed `max-age=600` | full `_headers` |
 | Verify live revision | ❌ no marker | ✅ `version.json` |
 | Project store | localStorage only | localStorage **+ private server store** |
+| Large models | Fragments (OPFS cache, `.rspfrag`) | Fragments (IndexedDB cache, `.ifcsfrag`) — vendored, CSP-clean |
 | If CDN is down | app breaks | unaffected |
 
 **The CDN choice cascades into everything else** — it's why Radar cannot have a CSP. Do not
-copy it. **What is worth stealing from Radar:** the Fragments approach (§5), plus
+copy it. The Fragments approach has been taken (§5). **Still worth stealing from Radar:**
 `dashboard.js`, `guide/` (onboarding), `feedback/`, `measure.js` and `model-tree.js` — feature
 areas IFC Sentinel has none of.
 

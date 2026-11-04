@@ -13,6 +13,7 @@ import { initReport } from './ui/report.js';
 import { MANIFEST, AUTHORITIES, AUTHORITY_NAME, rulesFor } from './checks/manifest.js';
 import { SEVERITY_SHORT } from './checks/severity.js';
 import { slugify } from './project.js';
+import * as FS from './frag/store.js';
 
 const viewer = new Viewer($('#canvas'), {
   onPick: (hit) => { A.select(hit ? { key: hit.key, id: hit.id } : null); },
@@ -50,6 +51,12 @@ $('#hdr').addEventListener('click', (e) => {
     { icon: 'upload_file', label: 'Add IFC file(s)…', hint: 'local, no upload', action: () => $('#file-input').click() },
     { icon: 'apartment', label: 'Load demo model', hint: 'Marina South Tower A', action: () => A.loadDemo() },
     '-',
+    { header: 'Fragments engine (large models)' },
+    { icon: 'bolt', label: 'Open with Fragments engine…', hint: `auto ≥ ${state.frag.thresholdMB < 0 ? 'off' : `${state.frag.thresholdMB} MB`}`, action: () => $('#frag-input').click() },
+    { icon: 'deployed_code_update', label: 'Open Fragments bundle (.ifcsfrag)…', action: () => $('#file-input').click() },
+    { icon: 'save_as', label: 'Save as Fragments bundle', hint: activeModel() ? activeModel().name : '', disabled: !state.models.length, action: () => A.saveFragmentsBundle() },
+    { icon: 'cached', label: 'Fragments cache…', action: fragCacheSheet },
+    '-',
     { icon: 'folder_open', label: 'Open project file…', action: () => $('#project-input').click() },
     { icon: 'save', label: 'Save project file', disabled: !state.models.length, action: saveProjectFile },
     { icon: 'cloud', label: 'Projects on VPS…', hint: 'Hermes Git', action: projectsSheet },
@@ -60,7 +67,7 @@ $('#hdr').addEventListener('click', (e) => {
   ]);
   else if (act === 'model-menu') openMenu(b, state.models.length ? [
     { header: 'Loaded models' },
-    ...state.models.map((m) => ({ icon: m.key === state.activeKey ? 'radio_button_checked' : 'radio_button_unchecked', label: m.name, hint: `${m.schema} · ${fmtBytes(m.size)}`, action: () => { state.activeKey = m.key; emit('models'); } })),
+    ...state.models.map((m) => ({ icon: m.key === state.activeKey ? 'radio_button_checked' : 'radio_button_unchecked', label: m.name, hint: `${m.engine === 'fragments' ? 'Fragments · ' : ''}${m.schema} · ${fmtBytes(m.size)}`, action: () => { state.activeKey = m.key; emit('models'); } })),
     '-',
     { icon: 'info', label: 'Model information…', action: modelInfo },
     { icon: 'account_tree', label: 'Spatial hierarchy…', action: treeSheet },
@@ -85,6 +92,7 @@ function renderAvatar() {
 renderAvatar();
 
 $('#file-input').addEventListener('change', (e) => { A.loadFiles(e.target.files); e.target.value = ''; });
+$('#frag-input').addEventListener('change', (e) => { A.loadFiles(e.target.files, { engine: 'fragments' }); e.target.value = ''; });
 $('#project-input').addEventListener('change', async (e) => {
   const f = e.target.files[0];
   e.target.value = '';
@@ -110,7 +118,7 @@ document.addEventListener('drop', async (e) => {
   const bcf = files.find((f) => /\.bcf(zip)?$/i.test(f.name));
   if (proj) try { A.loadProject(JSON.parse(await proj.text()), { source: proj.name }); } catch (err) { toast(`Not a project file: ${err.message}`, 'err'); }
   if (bcf) { const dt = new DataTransfer(); dt.items.add(bcf); $('#bcf-input').files = dt.files; $('#bcf-input').dispatchEvent(new Event('change')); }
-  if (files.some((f) => /\.ifc$/i.test(f.name))) { A.setTab('takeoff'); A.loadFiles(files); }
+  if (files.some((f) => /\.(ifc|ifcsfrag)$/i.test(f.name))) { A.setTab('takeoff'); A.loadFiles(files); }
 });
 
 function saveProjectFile() {
@@ -199,7 +207,7 @@ function modelInfo() {
   openSheet({ title: m.name, icon: 'info', wide: true, body: [
     h('div.form-grid',
       h('div', kv('Schema', m.schema), kv('Size', fmtBytes(m.size)), kv('Authoring tool', m.application), kv('File date', m.fileDate), kv('Length unit', m.units.lengthName), kv('Project', m.project?.name), kv('Project GUID', m.project?.guid)),
-      h('div', kv('Entities indexed', m.elements.length.toLocaleString()), kv('STEP lines', m.stats.lineCount?.toLocaleString()), kv('Property sets', m.stats.psetCount.toLocaleString()), kv('Meshes / triangles', `${m.stats.meshCount.toLocaleString()} / ${m.stats.triCount.toLocaleString()}`), kv('Parse / total', `${m.stats.parseMs} ms / ${m.stats.totalMs} ms`), kv('Stray elements', m.strays.length), kv('CRS', m.geo?.crs?.name || 'not geo-referenced'))),
+      h('div', kv('Engine', m.engine === 'fragments' ? `That Open Fragments 3.4.7${m.fromCache ? ' (from cache)' : m.bundleName ? ` (bundle ${m.bundleName})` : ''}` : 'web-ifc 0.0.77 (direct tessellation)'), kv('Entities indexed', m.elements.length.toLocaleString()), kv('STEP lines', m.stats.lineCount?.toLocaleString()), kv('Property sets', m.stats.psetCount?.toLocaleString()), kv(m.engine === 'fragments' ? 'Items with geometry / .frag' : 'Meshes / triangles', m.engine === 'fragments' ? `${m.stats.meshCount.toLocaleString()} / ${fmtBytes(m.fragSize)}` : `${m.stats.meshCount.toLocaleString()} / ${m.stats.triCount.toLocaleString()}`), kv(m.engine === 'fragments' ? 'Open time' : 'Parse / total', m.engine === 'fragments' ? `${(m.stats.totalMs / 1000).toFixed(2)} s${m.stats.convertMs && !m.fromCache ? ` (conversion ${(m.stats.convertMs / 1000).toFixed(1)} s)` : ''}` : `${m.stats.parseMs} ms / ${m.stats.totalMs} ms`), kv('Source IFC in session', m.sourceFile ? 'yes — edits can be exported' : 'no — edits cannot be exported'), kv('Stray elements', m.strays.length), kv('CRS', m.geo?.crs?.name || 'not geo-referenced'))),
     m.projectMatch ? h('div.detail-block', { style: { marginTop: '10px' } }, `Identity vs project record "${m.projectMatch.record}": ${m.projectMatch.verdict} — ${(m.projectMatch.similarity * 100).toFixed(1)}% element sketch overlap, project GUID ${m.projectMatch.sameProject ? 'matches' : 'differs'}.`) : null,
     h('div.sect-h', { style: { marginTop: '12px' } }, 'Entity classes'),
     h('div.chips', types.map(([t, l]) => h('span.chip', t, h('span.n', `(${l.length})`)))),
@@ -233,9 +241,15 @@ function settingsSheet() {
   const budget = h('input', { type: 'number', min: 256, step: 256, value: state.memory.budgetMB });
   const pname = h('input', { value: state.project.name || activeModel()?.project?.name || '' });
   const slug = h('input', { value: state.project.slug || '', placeholder: 'auto from project name' });
+  const fragT = h('input', { type: 'number', min: -1, step: 10, value: state.frag.thresholdMB });
+  const fragCap = h('input', { type: 'number', min: 128, step: 256, value: state.frag.cacheMB });
+  const fragCache = h('input', { type: 'checkbox', checked: state.frag.cache });
   openSheet({ title: 'Settings', icon: 'settings', body: [
     h('div.form-grid', h('div.form-row', h('label', 'Author name (BCF)'), name), h('div.form-row', h('label', 'Role'), role)),
     h('div.form-grid', h('div.form-row', h('label', 'Project name'), pname), h('div.form-row', h('label', 'VPS project id'), slug)),
+    h('div.form-grid',
+      h('div.form-row', h('label', 'Fragments engine from (MB)'), fragT, h('div.hint', 'IFCs at or above this size open with That Open Fragments. -1 = only when chosen from the Add menu; 0 = always.')),
+      h('div.form-row', h('label', 'Fragments cache cap (MB)'), fragCap, h('div.hint', h('label', { style: { display: 'flex', gap: '6px', alignItems: 'center', textTransform: 'none', letterSpacing: 0 } }, fragCache, 'Cache converted models in this browser (IndexedDB)')))),
     h('div.form-row', h('label', 'Memory budget (MB)'), budget, h('div.hint', 'The header bar warns at 70% and 90% of this budget. Parsing happens in your browser, so the device sets the real limit.')),
     h('div.form-row', h('label', 'Value presets'), h('button.btn.btn-ghost', { on: { click: () => presetSheet() } }, icon('tune'), `Edit presets (active: ${preset()?.id || '—'})`)),
     h('div.form-row', h('label', 'Local data'), h('button.btn.btn-ghost', { on: { click: () => { if (confirm('Clear issues, filters, selection and saved views stored in this browser?')) { for (const k of Object.keys(localStorage)) if (k.startsWith('ifcs.')) localStorage.removeItem(k); location.reload(); } } } }, icon('delete_sweep'), 'Clear browser storage')),
@@ -243,9 +257,25 @@ function settingsSheet() {
     actions: [{ label: 'Save', kind: 'btn-primary', icon: 'check', action: () => {
       state.author = { name: name.value.trim(), role: role.value.trim() }; persist('author'); emit('author');
       state.memory.budgetMB = Math.max(256, Number(budget.value) || 2048); lsSet('ifcs.budget', state.memory.budgetMB);
+      state.frag = { thresholdMB: Math.max(-1, Number(fragT.value)), cacheMB: Math.max(128, Number(fragCap.value) || 2048), cache: fragCache.checked }; persist('frag');
       state.project = { ...state.project, name: pname.value.trim(), slug: slugify(slug.value.trim() || pname.value.trim()) }; persist('project'); emit('project');
       tickMemory();
     } }] });
+}
+
+async function fragCacheSheet() {
+  const list = await FS.cacheList();
+  const total = list.reduce((a, r) => a + r.bytes, 0);
+  const body = h('div');
+  const render = (rows) => mount(body,
+    h('p.dim', `Converted models are kept in this browser (IndexedDB) so reopening the same IFC skips the conversion. ${rows.length} entr${rows.length === 1 ? 'y' : 'ies'} · ${fmtBytes(rows.reduce((a, r) => a + r.bytes, 0))} of a ${state.frag.cacheMB} MB cap (least recently used are evicted).`),
+    rows.length ? h('table.lv', h('tr', h('th', 'Model'), h('th', 'Schema'), h('th.num', 'Elements'), h('th.num', 'Size'), h('th', 'Last used'), h('th', '')),
+      rows.map((r) => h('tr', h('td', r.name), h('td', r.schema || '—'), h('td.num', r.elements?.toLocaleString() ?? '—'), h('td.num', fmtBytes(r.bytes)), h('td', ago(r.lastUsed)),
+        h('td', h('button.icon-btn.sm', { title: 'Remove from cache', on: { click: async () => { await FS.cacheDelete(r.key); render(await FS.cacheList()); } } }, icon('delete'))))))
+      : h('div.empty', icon('cached'), 'Nothing cached yet. Open a large IFC (or use Add ▾ → Open with Fragments engine).'));
+  render(list);
+  openSheet({ title: 'Fragments cache', icon: 'cached', wide: true, body,
+    actions: total ? [{ label: 'Clear cache', icon: 'delete_sweep', action: async () => { await FS.cacheClear(); toast('Fragments cache cleared', 'ok'); } }] : [] });
 }
 
 function helpSheet() {
@@ -257,6 +287,7 @@ function helpSheet() {
     li('2 · Compliance Engine', 'Run the hardcoded Singapore gateway (Design 75 / Construction 158). Click a finding for the differential, GUIDs and computation log; "3D" highlights the failing elements.'),
     li('3 · Issues & BCF', 'Raise issues from the viewport or from findings (snapshot + linked GUIDs). Import / export BCF 2.1 packages.'),
     li('4 · Readiness Report', 'Summary by authority, integrity hash, takeoff, blocking failures, QP declaration. "Export official PDF" uses the browser print dialog.'),
+    li('Large models', 'IFCs over the Settings threshold (default 40 MB) open with the Fragments engine: converted once in a background worker, cached in this browser, and saveable as a .ifcsfrag bundle that opens without the IFC (Add ▾ menu).'),
     h('div.sect-h', { style: { marginTop: '12px' } }, 'Viewer'),
     li('Mouse', 'Left-drag orbit · right-drag / two-finger pan · wheel zoom · click select · double-click zoom to element'),
     li('Rail', 'Collapse · Fit · Spaces · View context (normal / ghost / hidden) · Section cut (click a face) · Plan per level · Survey outlines · Show all · Colour by'),

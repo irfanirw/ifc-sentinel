@@ -12,23 +12,40 @@ import { SEVERITY_COLOUR, SEVERITY_ORDER } from './checks/severity.js';
 import { FORMAT, VERSION, migrate, slugify } from './project.js';
 import { toast, download, fmtBytes } from './util/dom.js';
 import { storeyLevels } from './metrics.js';
+import * as FS from './frag/store.js';
+import { convertToFragments } from './frag/convert.js';
 
 let viewer = null;
-export const setViewer = (v) => { viewer = v; };
+export const setViewer = (v) => {
+  viewer = v;
+  // Fragments items have no resident geometry; the viewer frames and outlines them from the index
+  viewer.boundsLookup = (k) => { const hit = elementByKey(k); return hit ? hit.m.bounds.get(hit.el?.id ?? Number(String(k).split(':')[1])) : null; };
+};
 export const getViewer = () => viewer;
 
 let keySeq = 0;
 
 // ============================== intake (REQ-1…4) ==============================
 
-export async function loadFiles(fileList) {
-  const files = [...fileList].filter((f) => /\.ifc$/i.test(f.name));
-  if (!files.length) { toast('Choose one or more .ifc files', 'warn'); return; }
+// engine: 'auto' (by size threshold) | 'web-ifc' | 'fragments'
+export function engineFor(file, engine = 'auto') {
+  if (engine !== 'auto') return engine;
+  const t = state.frag.thresholdMB;
+  return t >= 0 && file.size >= t * 1048576 ? 'fragments' : 'web-ifc';
+}
+
+export async function loadFiles(fileList, { engine = 'auto' } = {}) {
+  const all = [...fileList];
+  const files = all.filter((f) => /\.(ifc|ifcsfrag)$/i.test(f.name));
+  if (!files.length) { toast('Choose one or more .ifc files (or .ifcsfrag bundles)', 'warn'); return; }
   for (const f of files) {
-    const projected = (state.memory.usedMB || 0) + (f.size / 1048576) * 8;
-    if (projected > state.memory.budgetMB) toast(`${f.name} (${fmtBytes(f.size)}) may exceed the ${state.memory.budgetMB} MB memory budget`, 'warn', 7000);
     try {
-      await loadBuffer(f.name, await f.arrayBuffer());
+      if (/\.ifcsfrag$/i.test(f.name)) { await openBundleFile(f); continue; }
+      const eng = engineFor(f, engine);
+      if (eng === 'fragments') { await loadFragmentsFile(f); continue; }
+      const projected = (state.memory.usedMB || 0) + (f.size / 1048576) * 7;
+      if (projected > state.memory.budgetMB) toast(`${f.name} (${fmtBytes(f.size)}) may exceed the ${state.memory.budgetMB} MB memory budget — consider the Fragments engine (Add ▾ → Open with Fragments engine)`, 'warn', 9000);
+      await loadBuffer(f.name, await f.arrayBuffer(), { file: f });
     } catch (err) {
       console.error(err);
       log(`[ERROR] ${f.name}: ${err.message}`, 'e');
@@ -43,14 +60,15 @@ export async function loadDemo() {
     emit('loading', { title: 'Fetching demo model…', pct: 1, msg: '/samples/Marina_South_Tower_A.ifc' });
     const res = await fetch('/samples/Marina_South_Tower_A.ifc');
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    await loadBuffer('Marina_South_Tower_A.ifc', await res.arrayBuffer());
+    const buf = await res.arrayBuffer();
+    await loadBuffer('Marina_South_Tower_A.ifc', buf, { file: new File([buf.slice(0)], 'Marina_South_Tower_A.ifc') });
   } catch (err) {
     emit('loading', null);
     toast(`Demo model unavailable: ${err.message}`, 'err');
   }
 }
 
-export async function loadBuffer(name, buffer) {
+export async function loadBuffer(name, buffer, { file = null } = {}) {
   const key = `m${++keySeq}`;
   const size = buffer.byteLength;
   log(`Loading ${name} (${fmtBytes(size)})`);
@@ -63,10 +81,18 @@ export async function loadBuffer(name, buffer) {
   });
   const model = buildModel(raw);
   model.key = key;
+  model.engine = 'web-ifc';
+  model.sourceFile = file;
   for (const batch of pendingGeometry) {
     for (const it of batch) ingestGeometry(model, it);
     viewer.addGeometry(model, batch);
   }
+  return finishModel(model);
+}
+
+// Shared tail of every intake path: identity, duplicates, strays, framing, events.
+function finishModel(model) {
+  const { key, name } = model;
   model.identity = identityOf(model);
   for (const other of state.models) {
     const r = matchIdentity(other.identity, model.identity);
@@ -75,7 +101,7 @@ export async function loadBuffer(name, buffer) {
   const strays = findStrays(model);
   state.models.push(model);
   state.activeKey = key;
-  log(`[OK] ${name}: ${model.schema}, ${model.elements.length} entities, ${model.stats.meshCount} meshes, ${(model.stats.triCount / 1000).toFixed(0)}k tris in ${model.stats.totalMs} ms`, 'o');
+  log(`[OK] ${name}: ${model.schema}, ${model.elements.length} entities, ${model.stats.meshCount} meshes${model.stats.triCount != null ? `, ${(model.stats.triCount / 1000).toFixed(0)}k tris` : ''} in ${model.stats.totalMs} ms · ${model.engine === 'fragments' ? 'Fragments engine' : 'web-ifc engine'}`, 'o');
   if (strays.length) {
     // frame the building without the outliers, and say why (REQ-3)
     const keep = new Set([...model.bounds.keys()].filter((id) => !strays.includes(id)).map((id) => `${key}:${id}`));
@@ -87,8 +113,112 @@ export async function loadBuffer(name, buffer) {
   emit('loading', null);
   emit('models');
   matchPendingProject(model);
-  toast(`${name} loaded — ${model.elements.length.toLocaleString()} entities in ${(model.stats.totalMs / 1000).toFixed(2)} s`, 'ok');
+  toast(`${name} loaded — ${model.elements.length.toLocaleString()} entities in ${(model.stats.totalMs / 1000).toFixed(2)} s${model.engine === 'fragments' ? ` (Fragments${model.fromCache ? ', from cache' : ''})` : ''}`, 'ok');
   return model;
+}
+
+// ============================== Fragments engine ==============================
+// Large IFCs: properties are indexed by the web-ifc worker (no geometry, model released
+// afterwards); geometry is converted to .frag in a separate worker and drawn by That Open
+// Fragments. The result (index + per-element summary + .frag) is cached in IndexedDB and
+// can be saved as a .ifcsfrag bundle, which reopens without the IFC.
+
+const toArr = (m) => [...m].map(([id, v]) => [id, v]);
+
+export async function loadFragmentsFile(file) {
+  const t0 = performance.now();
+  const name = file.name;
+  const title = `Opening ${name} with Fragments`;
+  emit('loading', { title, pct: 1, msg: 'Checking the conversion cache…' });
+  const cacheKey = state.frag.cache ? await FS.cacheKeyFor(file).catch(() => null) : null;
+  const cached = cacheKey ? await FS.cacheGet(cacheKey) : null;
+  if (cached && cached.meta?.indexVersion === FS.INDEX_VERSION) {
+    log(`[FRAG] ${name}: cache hit (${fmtBytes(cached.frag.byteLength)} .frag)`, 'o');
+    return openBundle(cached.meta, cached.frag, { file, fromCache: true, t0 });
+  }
+  const key = `m${++keySeq}`;
+  log(`Loading ${name} (${fmtBytes(file.size)}) with the Fragments engine`);
+  const raw = await call('open', { key, name, file, geometry: false }, {
+    onProgress: (p) => emit('loading', { title, pct: Math.round(p.pct * 0.3), msg: `1/3 Indexing properties · ${p.msg}` }),
+  });
+  const { frag, ms } = await convertToFragments(file, (pct, stage) => emit('loading', { title, pct: 30 + Math.round(pct * 0.55), msg: `2/3 Converting geometry → .frag · ${stage} ${pct}%` }));
+  log(`[FRAG] ${name}: converted to ${fmtBytes(frag.byteLength)} .frag in ${(ms / 1000).toFixed(1)} s`, 'o');
+  const fragCopy = frag.slice(); // the viewer takes ownership of `frag`
+  const meta = { source: { name, size: file.size, lastModified: file.lastModified }, raw, createdAt: new Date().toISOString(), app: 'IFC Sentinel 1.0.0', convertMs: ms };
+  const model = await mountFragments(meta, frag, { key, file, t0 });
+  if (cacheKey) {
+    FS.cachePut(cacheKey, model.bundleMeta, fragCopy, state.frag.cacheMB)
+      .then(() => log(`[FRAG] cached ${name} for instant reopen`, 'o'))
+      .catch((err) => log(`[FRAG] cache write failed: ${err.message}`, 'w'));
+  }
+  return model;
+}
+
+export async function openBundleFile(file) {
+  emit('loading', { title: `Opening ${file.name}`, pct: 5, msg: 'Reading Fragments bundle…' });
+  const { meta, frag } = await FS.decodeBundle(await file.arrayBuffer());
+  if (meta.indexVersion !== FS.INDEX_VERSION) toast(`${file.name} was indexed by an older IFC Sentinel — reconvert from the IFC if checks look wrong`, 'warn', 9000);
+  return openBundle(meta, frag, { file: null, bundleName: file.name });
+}
+
+async function openBundle(meta, frag, { file = null, fromCache = false, t0 = performance.now(), bundleName = null }) {
+  const key = `m${++keySeq}`;
+  return mountFragments(meta, frag, { key, file, fromCache, t0, bundleName });
+}
+
+async function mountFragments(meta, frag, { key, file, fromCache = false, t0, bundleName = null }) {
+  const raw = { ...meta.raw, key, name: meta.source?.name || meta.raw.name };
+  const title = `Opening ${raw.name}`;
+  emit('loading', { title, pct: 86, msg: '3/3 Loading Fragments geometry…' });
+  const model = buildModel(raw);
+  model.key = key;
+  model.engine = 'fragments';
+  model.sourceFile = file;
+  model.fromCache = fromCache;
+  model.bundleName = bundleName;
+  model.fragSize = frag.byteLength;
+  await viewer.addFragments(model, frag);
+  let summary = meta.summary;
+  if (!summary) {
+    const spaces = (model.byType.get('IfcSpace') || []).map((s) => s.id);
+    const s = await viewer.summariseFragments(key, spaces, (p) => emit('loading', { title, pct: 88 + Math.round(p * 11), msg: '3/3 Summarising element bounds and space areas…' }));
+    summary = { bounds: toArr(s.bounds), geomArea: toArr(s.geomArea), frame: 'fragments' };
+  }
+  for (const [id, b] of summary.bounds) model.bounds.set(id, b);
+  for (const [id, g] of summary.geomArea) model.geomArea.set(id, g);
+  model.stats = { ...model.stats, meshCount: viewer.fragModels.get(key)?.items.size ?? 0, triCount: null, totalMs: Math.round(performance.now() - t0), convertMs: meta.convertMs };
+  model.bundleMeta = { ...meta, summary };
+  findStrays(model);
+  return finishModel(model);
+}
+
+// Save any loaded model as a .ifcsfrag bundle (converting first if it was opened with web-ifc).
+export async function saveFragmentsBundle(key = activeModel()?.key) {
+  const m = state.models.find((x) => x.key === key);
+  if (!m) return;
+  try {
+    let meta, frag;
+    if (m.engine === 'fragments') {
+      meta = m.bundleMeta;
+      frag = await viewer.fragBuffer(key);
+    } else {
+      if (!m.sourceFile) throw new Error('the source IFC is not available in this session');
+      emit('loading', { title: `Converting ${m.name}`, pct: 2, msg: 'IFC → .frag' });
+      ({ frag } = await convertToFragments(m.sourceFile, (pct, stage) => emit('loading', { title: `Converting ${m.name}`, pct, msg: `${stage} ${pct}%` })));
+      // geometry summary is rebuilt from the .frag when the bundle is opened (different frame)
+      meta = { source: { name: m.name, size: m.size, lastModified: m.sourceFile.lastModified }, raw: rawFromModel(m), summary: null, createdAt: new Date().toISOString(), app: 'IFC Sentinel 1.0.0' };
+    }
+    const blob = await FS.encodeBundle(meta, frag);
+    download(m.name.replace(/\.ifc$/i, '') + '.ifcsfrag', blob, 'application/octet-stream');
+    toast(`Saved ${m.name.replace(/\.ifc$/i, '')}.ifcsfrag (${fmtBytes(blob.size)}) — opens without the IFC`, 'ok', 7000);
+  } catch (err) {
+    toast(`Could not save the Fragments bundle: ${err.message}`, 'err');
+  } finally { emit('loading', null); }
+}
+
+function rawFromModel(m) {
+  const { name, size, schema, units, application, fileDate, project, elements, geo, stats } = m;
+  return { name, size, schema, units, application, fileDate, project, elements, props: [...m.props], geo, stats, coordinationMatrix: null };
 }
 
 export async function removeModel(key) {
@@ -308,7 +438,7 @@ export async function exportIfc(key = activeModel()?.key) {
   const edits = state.edits.filter((e) => e.key === key);
   emit('loading', { title: `Exporting ${m.name}`, pct: 50, msg: `${edits.length} edits → IFC STEP` });
   try {
-    const out = await call('export', { key, edits: edits.map(({ elementId, pset, prop, value, vt }) => ({ elementId, pset, prop, value, vt: String(vt || '').replace(/^Q_/, '') })), filename: m.name });
+    const out = await call('export', { key, edits: edits.map(({ elementId, pset, prop, value, vt }) => ({ elementId, pset, prop, value, vt: String(vt || '').replace(/^Q_/, '') })), filename: m.name, file: m.sourceFile, units: m.units });
     const name = m.name.replace(/\.ifc$/i, '') + (edits.length ? '_patched' : '') + '.ifc';
     download(name, new Uint8Array(out.bytes), 'application/x-step');
     const r = out.report;
