@@ -42,7 +42,7 @@ function tool(name, btn, viewer) {
     v.spaces = !v.spaces; viewer.setSpaces(v.spaces);
   } else if (name === 'context') {
     openMenu(btn, [{ header: 'View context (non-highlighted elements)' },
-      ...['normal', 'ghost', 'hidden'].map((c) => ({ icon: { normal: 'deployed_code', ghost: 'blur_on', hidden: 'visibility_off' }[c], label: c[0].toUpperCase() + c.slice(1), on: v.context === c, action: () => { v.context = c; A.applyViewerState(); emit('viewer'); } }))]);
+      ...['normal', 'ghost', 'hidden'].map((c) => ({ icon: { normal: 'deployed_code', ghost: 'blur_on', hidden: 'visibility_off' }[c], label: c[0].toUpperCase() + c.slice(1), on: v.context === c, action: () => { v.context = c; A.applyViewerState(); emit('viewer'); if (c !== 'normal' && !viewer.colour && !viewer.selected) toast(`${c[0].toUpperCase() + c.slice(1)} applies to everything outside the focus — click an element, a component type or a finding`, 'info', 5000); } }))]);
   } else if (name === 'cut') {
     if (viewer.cut) openMenu(btn, [
       { icon: 'flip', label: 'Flip section', action: () => viewer.flipCut() },

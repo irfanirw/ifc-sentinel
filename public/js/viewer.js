@@ -200,8 +200,10 @@ export class Viewer {
       if (coloured) mat = colourMaterial(this.colour.get(k), type === 'IfcSite');
       else if (this.context === 'ghost') mat = GHOST;
       else if (this.context === 'hidden') visible = false;
-    } else if (visible && this.context !== 'normal' && this.isolate) {
-      // isolate already handled
+    } else if (visible && this.selected && this.selected !== k) {
+      // nothing highlighted: a picked element is the focus, so ghost/hide the rest around it
+      if (this.context === 'ghost') mat = GHOST;
+      else if (this.context === 'hidden') visible = false;
     }
     if (visible && isSpace && !coloured && !(this.isolate && this.isolate.has(k))) {
       if (!this.showSpaces) visible = false;
@@ -240,6 +242,8 @@ export class Viewer {
   setSelected(k) {
     const prev = this.selected;
     this.selected = k;
+    // with no highlight the selection drives ghost/hidden context, so every element changes
+    if (!this.colour && this.context !== 'normal') return this.restyle();
     if (prev && this.groups.get(prev)) this._style(this.groups.get(prev));
     if (k && this.groups.get(k)) this._style(this.groups.get(k));
     if ((prev && this.fragItems.has(prev)) || (k && this.fragItems.has(k))) this._queueFragStyle();
