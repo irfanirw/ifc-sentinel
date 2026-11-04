@@ -316,6 +316,7 @@ function tickMemory() {
   memLevel = level;
 }
 setInterval(tickMemory, 2000);
+tickMemory(); // replace the static placeholder in index.html straight away
 on('models', tickMemory);
 
 // ---------------------------------------------------------------- VPS chip

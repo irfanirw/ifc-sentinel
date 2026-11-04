@@ -6,6 +6,7 @@
 //     on the page by the importmap in index.html;
 //   • importmaps do not reach Web Workers, so the IFC → .frag converter worker gets a
 //     second copy whose imports are rewritten to relative vendor paths (worker-side/).
+//     The page imports that same copy, so a stale cached index.html cannot break it.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

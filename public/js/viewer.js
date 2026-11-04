@@ -520,7 +520,10 @@ export class Viewer {
   // ---------- Fragments engine ----------
   async _fragments() {
     if (this.fm) return this.fm;
-    const FRAGS = await import('@thatopen/fragments');
+    // The relative-import copy (also used by the converter worker), not the importmap name: a
+    // browser holding a cached older index.html (Safari does) has no '@thatopen/fragments'
+    // entry, and the bare name would fail to resolve. Same three.js module URL either way.
+    const FRAGS = await import('../vendor/fragments/worker-side/index.mjs');
     this.FRAGS = FRAGS;
     const fm = new FRAGS.FragmentsModels(FRAG_WORKER_URL);
     fm.settings.autoCoordinate = false;
