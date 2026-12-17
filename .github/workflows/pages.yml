@@ -1,0 +1,46 @@
+# Deploy IFC Sentinel to GitHub Pages (https://irfanirw.github.io/ifc-sentinel/).
+# One-time: repo Settings → Pages → Source: "GitHub Actions".
+# Static only: uploads public/ (no server.js, no /api). The app degrades to offline mode.
+# Note: GitHub Pages ignores public/_headers (no CSP/caching rules) — Cloudflare Pages stays the hardened host.
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --include=dev
+      - run: node scripts/build.js        # vendor three/web-ifc/fonts + stamp version.json
+      - run: npm test
+      - run: touch public/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

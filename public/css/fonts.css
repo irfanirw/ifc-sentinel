@@ -1,11 +1,11 @@
-@font-face { font-family: 'Inter'; font-weight: 400; font-display: swap; src: url(/vendor/fonts/inter-400.woff2) format('woff2'); }
-@font-face { font-family: 'Inter'; font-weight: 500; font-display: swap; src: url(/vendor/fonts/inter-500.woff2) format('woff2'); }
-@font-face { font-family: 'Inter'; font-weight: 600; font-display: swap; src: url(/vendor/fonts/inter-600.woff2) format('woff2'); }
-@font-face { font-family: 'Inter'; font-weight: 700; font-display: swap; src: url(/vendor/fonts/inter-700.woff2) format('woff2'); }
-@font-face { font-family: 'JetBrains Mono'; font-weight: 400; font-display: swap; src: url(/vendor/fonts/jbm-400.woff2) format('woff2'); }
-@font-face { font-family: 'JetBrains Mono'; font-weight: 500; font-display: swap; src: url(/vendor/fonts/jbm-500.woff2) format('woff2'); }
-@font-face { font-family: 'JetBrains Mono'; font-weight: 700; font-display: swap; src: url(/vendor/fonts/jbm-700.woff2) format('woff2'); }
-@font-face { font-family: 'Material Symbols Outlined'; font-weight: 100 700; font-display: block; src: url(/vendor/fonts/material-symbols-outlined.woff2) format('woff2'); }
+@font-face { font-family: 'Inter'; font-weight: 400; font-display: swap; src: url(../vendor/fonts/inter-400.woff2) format('woff2'); }
+@font-face { font-family: 'Inter'; font-weight: 500; font-display: swap; src: url(../vendor/fonts/inter-500.woff2) format('woff2'); }
+@font-face { font-family: 'Inter'; font-weight: 600; font-display: swap; src: url(../vendor/fonts/inter-600.woff2) format('woff2'); }
+@font-face { font-family: 'Inter'; font-weight: 700; font-display: swap; src: url(../vendor/fonts/inter-700.woff2) format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-weight: 400; font-display: swap; src: url(../vendor/fonts/jbm-400.woff2) format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-weight: 500; font-display: swap; src: url(../vendor/fonts/jbm-500.woff2) format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-weight: 700; font-display: swap; src: url(../vendor/fonts/jbm-700.woff2) format('woff2'); }
+@font-face { font-family: 'Material Symbols Outlined'; font-weight: 100 700; font-display: block; src: url(../vendor/fonts/material-symbols-outlined.woff2) format('woff2'); }
 .ms {
   font-family: 'Material Symbols Outlined'; font-weight: normal; font-style: normal;
   font-size: 18px; line-height: 1; letter-spacing: normal; text-transform: none;

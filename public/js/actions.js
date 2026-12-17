@@ -57,8 +57,8 @@ export async function loadFiles(fileList, { engine = 'auto' } = {}) {
 
 export async function loadDemo() {
   try {
-    emit('loading', { title: 'Fetching demo model…', pct: 1, msg: '/samples/Marina_South_Tower_A.ifc' });
-    const res = await fetch('/samples/Marina_South_Tower_A.ifc');
+    emit('loading', { title: 'Fetching demo model…', pct: 1, msg: 'samples/Marina_South_Tower_A.ifc' });
+    const res = await fetch('samples/Marina_South_Tower_A.ifc');
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const buf = await res.arrayBuffer();
     await loadBuffer('Marina_South_Tower_A.ifc', buf, { file: new File([buf.slice(0)], 'Marina_South_Tower_A.ifc') });
@@ -634,9 +634,12 @@ function matchPendingProject(model) {
 
 // ---- VPS store ----
 export async function vpsHealth() {
+  // GitHub Pages is static-only: no /api there, so don't probe (a 404 would hit the console).
+  if (location.hostname.endsWith('.github.io')) { state.vps = { ok: false, info: null }; emit('vps'); return; }
   try {
     const r = await fetch('/api/health', { cache: 'no-store' });
-    state.vps = { ok: r.ok, info: await r.json() };
+    const json = (r.headers.get('content-type') || '').includes('application/json');
+    state.vps = { ok: r.ok && json, info: json ? await r.json() : null };
   } catch { state.vps = { ok: false, info: null }; }
   emit('vps');
 }
@@ -679,13 +682,13 @@ export async function shareRun() {
   const r = await fetch('/api/share', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const j = await r.json();
   if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
-  return `${location.origin}/?share=${j.id}`;
+  return `${location.origin}${location.pathname}?share=${j.id}`;
 }
 
 // ---- presets ----
 export async function loadPresets() {
   try {
-    const r = await fetch('/data/value-presets.json', { cache: 'no-store' });
+    const r = await fetch('data/value-presets.json', { cache: 'no-store' });
     state.presetsDoc = await r.json();
     if (state.presetId && !state.presetsDoc.presets[state.presetId]) state.presetId = null;
   } catch (err) {

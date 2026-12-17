@@ -11,7 +11,7 @@ const models = new Map(); // key -> { modelID, bytes, lengthScale }
 
 function init() {
   if (!ready) {
-    api.SetWasmPath('/vendor/web-ifc/', true);
+    api.SetWasmPath(new URL('../../vendor/web-ifc/', import.meta.url).href, true);
     ready = api.Init(undefined, true);
   }
   return ready;

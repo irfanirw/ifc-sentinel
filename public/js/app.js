@@ -15,6 +15,7 @@ import { MANIFEST, AUTHORITIES, AUTHORITY_NAME, rulesFor } from './checks/manife
 import { SEVERITY_SHORT } from './checks/severity.js';
 import { slugify } from './project.js';
 import * as FS from './frag/store.js';
+import { filterTree, tokens } from './util/tree-filter.js';
 
 const viewer = new Viewer($('#canvas'), {
   onPick: (hit) => { A.select(hit ? { key: hit.key, id: hit.id } : null); },
@@ -172,19 +173,60 @@ function treeSheet() {
   if (!m) return;
   const kids = new Map();
   for (const el of m.elements) { if (el.parent == null) continue; if (!kids.has(el.parent)) kids.set(el.parent, []); kids.get(el.parent).push(el); }
-  const leaf = (el) => h('div.leaf', { on: { click: () => { A.setTab('takeoff'); A.select({ key: m.key, id: el.id }, { fly: true }); } } }, h('span.ty', el.type), ' ', el.longName || el.name || el.guid);
-  const node = (el, depth) => {
-    const ch = kids.get(el.id) || [];
+  const roots = m.elements.filter((e) => e.type === 'IfcProject');
+  const LIMIT = 500;
+  let f = null; // null = unfiltered; else { hits, keep, toks } from filterTree
+  // Highlight every query token inside a label.
+  const label = (text, hit = true) => {
+    text = String(text ?? '');
+    if (!f || !hit) return text;
+    const low = text.toLowerCase(), marks = [];
+    for (const t of f.toks) for (let i = low.indexOf(t); i >= 0; i = low.indexOf(t, i + t.length)) marks.push([i, i + t.length]);
+    if (!marks.length) return text;
+    marks.sort((a, b) => a[0] - b[0]);
+    const out = []; let at = 0;
+    for (const [a, b] of marks) { if (b <= at) continue; const s0 = Math.max(a, at); if (s0 > at) out.push(text.slice(at, s0)); out.push(h('mark', text.slice(s0, b))); at = b; }
+    if (at < text.length) out.push(text.slice(at));
+    return out;
+  };
+  const leaf = (el) => h(`div.leaf${f?.hits.has(el.id) ? '.hit' : ''}`, { title: el.guid, on: { click: () => { A.setTab('takeoff'); A.select({ key: m.key, id: el.id }, { fly: true }); } } },
+    h('span.ty', label(el.type, f?.hits.has(el.id))), ' ', label(el.longName || el.name || el.guid, f?.hits.has(el.id)));
+  const more = (n) => n > 0 ? h('div.leaf.dim', `+${n} more — refine the search`) : null;
+  // `all`: under a matching container, show its whole subtree (collapsed) so the hit can be browsed.
+  const node = (el, depth, all = false) => {
+    const sub = all || !!f?.hits.has(el.id);
+    const ch = (kids.get(el.id) || []).filter((c) => !f || sub || f.keep.has(c.id));
+    const open = !f ? depth < 3 : !all;
     if (!ch.length) return leaf(el);
     const groups = new Map();
     for (const c of ch) { if (!groups.has(c.type)) groups.set(c.type, []); groups.get(c.type).push(c); }
-    return h('details', { open: depth < 3 },
-      h('summary', h('span.ty', el.type), ' ', el.longName || el.name || el.guid, h('span.dim', ` (${ch.length})`)),
-      [...groups.entries()].map(([t, list]) => /IfcSpace|IfcBuildingStorey|IfcBuilding|IfcSite/.test(t) ? list.map((c) => node(c, depth + 1))
-        : h('details', h('summary', h('span.ty', t), h('span.dim', ` (${list.length})`)), list.slice(0, 500).map(leaf))));
+    return h('details', { open },
+      h(`summary${f?.hits.has(el.id) ? '.hit' : ''}`, h('span.ty', label(el.type, f?.hits.has(el.id))), ' ', label(el.longName || el.name || el.guid, f?.hits.has(el.id)), h('span.dim', ` (${ch.length})`)),
+      [...groups.entries()].map(([t, list]) => /IfcSpace|IfcBuildingStorey|IfcBuilding|IfcSite/.test(t) ? list.map((c) => node(c, depth + 1, sub))
+        : h('details', { open: !!f && !sub }, h('summary', h('span.ty', label(t, !sub)), h('span.dim', ` (${list.length})`)), list.slice(0, LIMIT).map((c) => node(c, depth + 1, sub)), more(list.length - LIMIT))));
   };
-  const roots = m.elements.filter((e) => e.type === 'IfcProject');
-  openSheet({ title: `Spatial hierarchy — ${m.name}`, icon: 'account_tree', wide: true, body: h('div.tree', roots.length ? roots.map((r) => node(r, 0)) : h('div.dim', 'No IfcProject root found.')) });
+  const tree = h('div.tree');
+  const count = h('span.dim.tree-count');
+  const render = () => {
+    if (!roots.length) { mount(tree, h('div.dim', 'No IfcProject root found.')); count.textContent = ''; return; }
+    const shown = roots.filter((r) => !f || f.keep.has(r.id));
+    count.textContent = f ? `${f.hits.size.toLocaleString()} match${f.hits.size === 1 ? '' : 'es'}` : `${m.elements.length.toLocaleString()} elements`;
+    mount(tree, shown.length ? shown.map((r) => node(r, 0)) : h('div.tree-empty.dim', icon('search_off'), `No elements match “${input.value.trim()}”.`));
+  };
+  const input = h('input', { type: 'search', placeholder: 'Filter by name, IFC class or GUID…', 'aria-label': 'Filter spatial hierarchy', autocomplete: 'off', spellcheck: false });
+  let timer = 0;
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => { const r = filterTree(m.elements, input.value); f = r && { ...r, toks: tokens(input.value) }; render(); }, 120);
+  });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && input.value) { e.stopPropagation(); input.value = ''; f = null; render(); }
+    if (e.key === 'Enter') tree.querySelector('.hit')?.click();
+  });
+  const bar = h('div.tree-bar', h('div.search', icon('search'), input), count);
+  render();
+  openSheet({ title: `Spatial hierarchy — ${m.name}`, icon: 'account_tree', wide: true, body: h('div', bar, tree) });
+  input.focus();
 }
 
 function rulesSheet() {

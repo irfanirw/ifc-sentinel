@@ -10,7 +10,7 @@ export const NODE_WORKER = path.join(HERE, '_worker_node.mjs');
 export function buildNodeWorker() {
   const src = fs.readFileSync(path.join(HERE, '../../public/js/ifc/worker.js'), 'utf8')
     .replace("'../../vendor/web-ifc/web-ifc-api.js'", "'web-ifc'")
-    .replace("api.SetWasmPath('/vendor/web-ifc/', true);", '')
+    .replace("api.SetWasmPath(new URL('../../vendor/web-ifc/', import.meta.url).href, true);", '')
     .replace('ready = api.Init(undefined, true);', 'ready = api.Init();');
   fs.writeFileSync(NODE_WORKER, src);
   return NODE_WORKER;
