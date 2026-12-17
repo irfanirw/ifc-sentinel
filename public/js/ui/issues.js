@@ -104,7 +104,7 @@ function detail(i) {
   return [
     h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
       h('span.type-tag', `ISSUE #${String(i.number || '').padStart(2, '0')}`), h('span.mono.dim', { style: { fontSize: '12px' } }, `GUID: ${i.guid}`), h('span.grow'),
-      h('button.btn.btn-ghost.btn-sm', { on: { click: () => { copyText(`${location.origin}/#issue=${i.guid}`); toast('Issue link copied', 'ok', 1500); } } }, icon('share'), 'Share'),
+      h('button.btn.btn-ghost.btn-sm', { on: { click: () => { copyText(`${location.origin}${location.pathname}#issue=${i.guid}`); toast('Issue link copied', 'ok', 1500); } } }, icon('share'), 'Share'),
       h('button.btn.btn-ghost.btn-sm', { on: { click: () => { if (confirm('Delete this issue?')) { state.issues = state.issues.filter((x) => x !== i); state.activeIssue = null; A.saveIssues(); } } } }, icon('delete'), 'Delete')),
     h('div.ttl', titleInput),
     h('div.fields',

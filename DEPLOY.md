@@ -77,6 +77,26 @@ Cloudflare Pages → Deployments → pick a previous one → **Rollback**. Or:
 
 ---
 
+## GitHub Pages (second static host)
+
+`.github/workflows/pages.yml` builds (`npm ci --include=dev` → `node scripts/build.js` →
+`npm test`) and publishes `public/` to **https://irfanirw.github.io/ifc-sentinel/** on every
+push to `main` (or manually: Actions → *Deploy to GitHub Pages* → Run workflow).
+
+One-time: repo **Settings → Pages → Build and deployment → Source: GitHub Actions**
+(it is currently "Deploy from a branch", which renders the README through Jekyll).
+
+Notes:
+- The site lives under a subpath, so all asset URLs in `index.html`, `css/fonts.css`, the
+  manifest, `fetch()`es and the web-ifc wasm path are **relative**. `test/static-paths.test.js`
+  enforces that; it also checks the `_headers` CSP hash matches the importmap.
+- GitHub Pages **ignores `_headers`**: no CSP, no `no-cache` rules (it sends `max-age=600`),
+  so a deploy can take ~10 min to reach returning visitors. Cloudflare stays the hardened host.
+- There is no `/api`: on `*.github.io` the app skips the health probe and runs offline.
+- Verify: `curl -s https://irfanirw.github.io/ifc-sentinel/version.json` → commit = `git rev-parse --short HEAD`.
+
+---
+
 ## Headers & caching
 `public/_headers` is read by Cloudflare Pages at deploy time. It sets:
 - a **strict CSP** — `default-src 'none'` plus an explicit allow-list. It needs exactly one

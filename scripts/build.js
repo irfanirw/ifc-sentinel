@@ -14,14 +14,14 @@ function gitSha() {
   catch { return ''; }
 }
 
-const sha = process.env.CF_PAGES_COMMIT_SHA || gitSha();
+const sha = process.env.CF_PAGES_COMMIT_SHA || process.env.GITHUB_SHA || gitSha();
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
 
 writeFileSync('public/version.json', JSON.stringify({
   app: 'ifc-sentinel',
   version,
   commit: (sha || 'unknown').slice(0, 7),
-  branch: process.env.CF_PAGES_BRANCH || 'local',
+  branch: process.env.CF_PAGES_BRANCH || process.env.GITHUB_REF_NAME || 'local',
   built: new Date().toISOString(),
 }, null, 2) + '\n');
 
